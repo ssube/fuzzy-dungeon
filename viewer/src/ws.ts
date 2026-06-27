@@ -1,9 +1,10 @@
-import type { Frame, InitFrame, StateFrame } from "./types";
+import type { Frame, HeatmapFrame, InitFrame, StateFrame } from "./types";
 
 export interface BridgeHandlers {
   onInit: (frame: InitFrame) => void;
   onState: (frame: StateFrame) => void;
   onStatus: (live: boolean) => void;
+  onHeatmap?: (frame: HeatmapFrame) => void;
 }
 
 /** Connects to the Python sim's websocket bridge and reconnects if it drops. */
@@ -22,6 +23,8 @@ export function connectBridge(url: string, handlers: BridgeHandlers): void {
       const frame = JSON.parse(event.data as string) as Frame;
       if (frame.type === "init") {
         handlers.onInit(frame);
+      } else if (frame.type === "heatmap") {
+        handlers.onHeatmap?.(frame);
       } else {
         handlers.onState(frame);
       }

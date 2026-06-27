@@ -34,4 +34,11 @@ export interface StateFrame {
   deaths: DeathFrame[];
 }
 
-export type Frame = InitFrame | StateFrame;
+export interface HeatmapFrame {
+  type: "heatmap";
+  width: number;
+  height: number;
+  cells: number[]; // row-major intensity in [0, 1]
+}
+
+export type Frame = InitFrame | StateFrame | HeatmapFrame;

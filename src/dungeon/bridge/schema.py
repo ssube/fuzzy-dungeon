@@ -11,7 +11,17 @@ Three.js scenes can read it directly, and so a future headless renderer can reus
 
 from typing import Any
 
-from dungeon.components import Door, Health, Hero, Monster, Position, Shape, Team, Treasure
+from dungeon.components import (
+    Door,
+    Health,
+    Hero,
+    Monster,
+    Position,
+    Shape,
+    Team,
+    TraversalMap,
+    Treasure,
+)
 from dungeon.outcomes import DeathEvent
 from dungeon.worldmap import DungeonMap
 from relics import Entity, World
@@ -65,3 +75,16 @@ def build_state_frame(world: World, tick: int, new_deaths: list[DeathEvent]) -> 
         "entities": entities,
         "deaths": [vars(d) for d in new_deaths],
     }
+
+
+def build_heatmap_frame(tmap: TraversalMap) -> dict[str, Any]:
+    """A low-res traversal-heatmap overlay: per-cell intensity normalized to ``[0, 1]``.
+
+    The stigmergic map can carry negative (suppressed) mass; for visualization we clamp to the
+    positive band and normalize by the peak, so the viewer just renders an intensity grid. The
+    payload is deliberately coarse (one value per tile) — the overlay does not need fidelity.
+    """
+    peak = max((c for c in tmap.cells), default=0.0)
+    scale = peak if peak > 0.0 else 1.0
+    cells = [max(0.0, c) / scale for c in tmap.cells]
+    return {"type": "heatmap", "width": tmap.width, "height": tmap.height, "cells": cells}

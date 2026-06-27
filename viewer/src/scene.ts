@@ -2,7 +2,14 @@ import * as THREE from "three";
 
 import { EYE_HEIGHT, MazeWalker } from "./maze";
 import { defaultTextures, type DungeonTextures } from "./textures";
-import type { EntityFrame, InitFrame, KindName, ShapeName, StateFrame } from "./types";
+import type {
+  EntityFrame,
+  HeatmapFrame,
+  InitFrame,
+  KindName,
+  ShapeName,
+  StateFrame,
+} from "./types";
 
 const WALL = "#";
 const WALL_HEIGHT = 3;
@@ -53,6 +60,8 @@ export class DungeonScene {
   private floorMat?: THREE.MeshStandardMaterial;
   private wallMat?: THREE.MeshStandardMaterial;
   private ceilMat?: THREE.MeshStandardMaterial;
+  private heatmapMesh?: THREE.Mesh;
+  private heatmapVisible = true;
 
   private readonly fog: THREE.Fog;
   private width = 0;
@@ -160,6 +169,59 @@ export class DungeonScene {
     this.ortho.up.set(Math.sin(rad), 0, -Math.cos(rad));
     this.ortho.lookAt(cx, 0, cz);
     this.ortho.updateProjectionMatrix();
+  }
+
+  /**
+   * Overlay the success-weighted traversal heatmap as a low-res, translucent layer just above
+   * the floor. One texel per tile (NearestFilter, so it reads as blocky cells); intensity in
+   * ``[0, 1]`` maps to a cool→hot ramp with alpha, so zero cells stay fully transparent.
+   */
+  loadHeatmap(frame: HeatmapFrame): void {
+    if (this.heatmapMesh) {
+      this.scene.remove(this.heatmapMesh);
+      this.heatmapMesh.geometry.dispose();
+      (this.heatmapMesh.material as THREE.Material).dispose();
+      this.heatmapMesh = undefined;
+    }
+
+    const { width, height, cells } = frame;
+    const data = new Uint8Array(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      const t = Math.max(0, Math.min(1, cells[i] ?? 0));
+      data[i * 4 + 0] = Math.round(255 * Math.min(1, t * 1.5)); // red rises fastest
+      data[i * 4 + 1] = Math.round(255 * Math.max(0, t * 1.4 - 0.4)); // green for the hot end
+      data[i * 4 + 2] = Math.round(255 * Math.max(0, 0.35 - t)); // blue tints the cool end
+      data[i * 4 + 3] = Math.round(255 * t * 0.75); // transparent where unvisited
+    }
+    const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+    texture.flipY = true; // data row 0 (cell y=0) -> world z=0, aligning with entity placement
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.needsUpdate = true;
+
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, height),
+      new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: 0.6, // semi-transparent so the floor and entities read through it
+        depthWrite: false,
+      }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(width / 2, 0.05, height / 2); // hover slightly above the floor
+    mesh.visible = this.heatmapVisible;
+    // renderOrder + a tiny lift keep it readable over the floor in both the 2D and 3D cameras
+    // (it lives in the shared scene, so both the ortho and perspective passes draw it).
+    mesh.renderOrder = 1;
+    this.scene.add(mesh);
+    this.heatmapMesh = mesh;
+  }
+
+  /** Toggle the traversal-heatmap overlay (applies to both the 2D and 3D views). */
+  setHeatmapVisible(visible: boolean): void {
+    this.heatmapVisible = visible;
+    if (this.heatmapMesh) this.heatmapMesh.visible = visible;
   }
 
   /** Swap in new floor/wall/ceiling textures (procedural default or a picked tileset). */

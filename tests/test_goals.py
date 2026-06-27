@@ -36,8 +36,9 @@ def test_goals_are_entities_wanted_via_an_edge() -> None:
     from dungeon.evolve.population import Population
 
     goals = default_goals(2, 1, 30)
-    pop = Population.seed(pop_size=3, goals=goals, rng=random.Random(0))
-    pop.record_cohort(goals[0], achieved_return=1.0, trust=[0.5, 0.3, 0.2])
+    pop = Population.seed(pop_size=3, goals=goals, rng=random.Random(0), width=12, height=8)
+    trust = {str(cid): w for cid, w in zip(pop.conveyor_ids, [0.5, 0.3, 0.2], strict=True)}
+    pop.record_cohort(goals[0], achieved_return=1.0, trust=trust)
 
     delegate = pop.world.get_entity(pop.delegate_ids["slayer"])
     wants = delegate.get_relationships(Wants)

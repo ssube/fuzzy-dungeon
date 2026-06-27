@@ -32,7 +32,14 @@ class MovementSystem(System):
             (e.get_component(Position).x, e.get_component(Position).y) for e in entities
         }
 
-        for agent in entities:
+        # Resolve in a deterministic, cross-process-stable order (positions are unique and
+        # map-derived, unlike the set-iteration order of the query result) so that two agents
+        # contending for a cell always settle the same way — required for reproducible replay.
+        def _cell_key(e: Entity) -> Cell:
+            pos = e.get_component(Position)
+            return (pos.x, pos.y)
+
+        for agent in sorted(entities, key=_cell_key):
             intent = agent.get_component(Intent)
             if intent.attack or (intent.dx == 0 and intent.dy == 0):
                 continue

@@ -1,6 +1,6 @@
 import { DungeonScene, type ViewMode } from "./scene";
 import { defaultTextures, tilesetTextures } from "./textures";
-import type { InitFrame, StateFrame } from "./types";
+import type { HeatmapFrame, InitFrame, StateFrame } from "./types";
 import { connectBridge } from "./ws";
 
 const BRIDGE_URL = "ws://localhost:8765";
@@ -9,6 +9,7 @@ const app = document.getElementById("app")!;
 const statusEl = document.getElementById("status")!;
 const tickEl = document.getElementById("tick")!;
 const modeButton = document.getElementById("mode") as HTMLButtonElement;
+const heatmapButton = document.getElementById("heatmap") as HTMLButtonElement;
 const tilesetInput = document.getElementById("tileset") as HTMLInputElement;
 const tilePxInput = document.getElementById("tilepx") as HTMLInputElement;
 const floorIdxInput = document.getElementById("flooridx") as HTMLInputElement;
@@ -21,6 +22,13 @@ modeButton.addEventListener("click", () => {
   mode = mode === "3d" ? "2d" : "3d";
   scene.setMode(mode);
   modeButton.textContent = mode === "3d" ? "Switch to 2D" : "Switch to 3D";
+});
+
+let heatmapOn = true;
+heatmapButton.addEventListener("click", () => {
+  heatmapOn = !heatmapOn;
+  scene.setHeatmapVisible(heatmapOn);
+  heatmapButton.textContent = heatmapOn ? "Heatmap: on" : "Heatmap: off";
 });
 
 // --- tileset picker ---------------------------------------------------------
@@ -66,9 +74,14 @@ function loadState(frame: StateFrame): void {
   tickEl.textContent = `tick ${frame.tick}`;
 }
 
+function loadHeatmap(frame: HeatmapFrame): void {
+  scene.loadHeatmap(frame);
+}
+
 connectBridge(BRIDGE_URL, {
   onInit: loadInit,
   onState: loadState,
+  onHeatmap: loadHeatmap,
   onStatus: (live) => {
     statusEl.textContent = live ? "live" : "disconnected";
     statusEl.className = live ? "live" : "down";
@@ -82,6 +95,8 @@ declare global {
       ready: boolean;
       loadInit: (frame: InitFrame) => void;
       loadState: (frame: StateFrame) => void;
+      loadHeatmap: (frame: HeatmapFrame) => void;
+      setHeatmapVisible: (visible: boolean) => void;
       setMode: (mode: ViewMode) => void;
       setCameraTile: (mode: ViewMode, x: number, y: number, rotationDeg: number, zoom?: number) => void;
       setCameraVectors: (position: [number, number, number], target: [number, number, number]) => void;
@@ -94,6 +109,8 @@ window.__viewer = {
   ready: true,
   loadInit,
   loadState,
+  loadHeatmap,
+  setHeatmapVisible: (visible) => scene.setHeatmapVisible(visible),
   setMode: (mode) => scene.setMode(mode),
   setCameraTile: (mode, x, y, rotationDeg, zoom) => scene.setCameraTile(mode, x, y, rotationDeg, zoom),
   setCameraVectors: (position, target) => scene.setCameraVectors(position, target),

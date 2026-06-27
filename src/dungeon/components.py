@@ -117,11 +117,16 @@ class ConveyorGene(Component):
     is *what to emphasize within a fixed token cap*, not an honesty knob: ``emphasis`` is the
     per-kind priority ``(monster, treasure, hero)`` used to choose which nearby entities spend
     the budget; ``radius``/``max_entities`` are the bandwidth (relevance/count) allocation.
-    A conveyor that serves heterogeneous goals well is one whose allocation is balanced."""
+    A conveyor that serves heterogeneous goals well is one whose allocation is balanced.
+
+    ``modality`` is the text lens this genome feeds (``"text"`` keyword / ``"json"`` raw /
+    ``"prose"`` natural-language via LLM) — the lens *type* is structural and fixed; only the
+    allocation (emphasis/bandwidth) mutates."""
 
     emphasis: tuple[float, float, float]
     radius: int
     max_entities: int
+    modality: str = "text"
 
 
 @dataclass(frozen=True)
@@ -130,6 +135,55 @@ class CohortReturn(Component):
     conveyor fitness ``F_j = Σ_i w_ij·R_i`` is fully recoverable from a generation snapshot."""
 
     value: float
+
+
+@dataclass(frozen=True)
+class LensGene(Component):
+    """The genome of a *vision* conveyor — the bandwidth/fidelity of an image lens.
+
+    Presence marks a vision conveyor (kind-by-component, like :class:`ConveyorGene` for prose).
+    ``modality`` names the base render it shades (``"colormap"`` or ``"depth"``); the rest is the
+    lens's fidelity knob — a deterministic post-process applied before the agent's CV head:
+    ``blur`` (gaussian sigma; 0 = sharp), ``mask`` (fraction of the frame border occluded; 0 =
+    none), ``bit_depth`` (quantization levels; lower = coarser), ``crop`` (egocentric window K).
+    Vision is *fallible*: a high-blur, low-bit, masked lens conveys less, so the agent must learn
+    how much to trust it. The gene evolves under the same selection as the prose genome."""
+
+    modality: str
+    blur: float
+    mask: float
+    bit_depth: int
+    crop: int
+
+
+@dataclass(frozen=True)
+class MemoryGene(Component):
+    """The genome of the *memory* conveyor — the fidelity of the shared traversal heatmap.
+
+    Presence marks the memory conveyor. The stigmergic :class:`TraversalMap` is written by the
+    whole population's history; this gene governs how faithfully it is remembered: ``decay`` is
+    the per-generation forgetting rate (0 = perfect memory, 1 = total amnesia), ``blur``/``noise``
+    further degrade it, and ``crop`` is the egocentric window K. Memory is *fallible*: aggressive
+    forgetting loses real structure while weak forgetting can lock in superstition/path-dependence
+    — which trade-off helps is selected, not assumed."""
+
+    decay: float
+    blur: float
+    noise: float
+    crop: int
+
+
+@dataclass(frozen=True)
+class TraversalMap(Component):
+    """The success-weighted traversal heatmap — a shared, coevolving map (spec's stigmergy).
+
+    Per-cell visit mass written by past cohorts weighted by how well they did, parked on a
+    singleton entity in the population world so it round-trips through ``save_relic``. ``cells`` is
+    a flat row-major ``width*height`` vector (frozen, hence a tuple)."""
+
+    width: int
+    height: int
+    cells: tuple[float, ...]
 
 
 @dataclass(frozen=True)

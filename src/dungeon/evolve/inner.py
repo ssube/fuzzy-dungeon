@@ -1,28 +1,29 @@
-"""The inner loop: a hero learns a policy *and* a trust weighting over the conveyor pool.
+"""The inner loop: a hero learns a policy *and* a trust weighting over the lens stack.
 
-REINFORCE, like the Phase-1 trainer, but the observation each step is a *list* of proses
-(one per conveyor). Each is encoded by the same hashed text head; the :class:`TrustPolicyNet`
-combines them under a learned softmax trust and picks an action. After training we read off
-the cohort's achieved return ``R_i`` and its trust vector ``w_i`` — the two quantities the
-outer loop aggregates into conveyor fitness ``F_j = Σ_i w_ij·R_i``.
+REINFORCE, like the Phase-1 trainer, but each step's observation is the whole channel stack
+(text + image lenses). Text channels are hash-encoded, image channels run through per-modality
+CV heads, and the :class:`MultiModalTrustPolicy` combines them under one learned softmax trust
+before picking an action. Rollouts are async (the ``prose`` lens awaits an LLM); after training we
+read off the cohort's return ``R_i`` and its per-channel trust ``w_i`` — the quantities the outer
+loop aggregates into ``F_j = Σ_i w_ij·R_i`` over *every* lens.
 """
 
+import asyncio
 from dataclasses import dataclass, field
 
-import numpy as np
 import torch
 from torch.distributions import Categorical
 
+from dungeon.evolve.channels import build_features
 from dungeon.evolve.env import TrustArena
-from dungeon.rl.encode import encode_prose
 from dungeon.rl.env import N_ACTIONS
-from dungeon.rl.trust_policy import TrustPolicyNet
+from dungeon.rl.trust_policy import MultiModalTrustPolicy
 
 
 @dataclass
 class CohortResult:
-    policy: TrustPolicyNet
-    trust: list[float]  # w_ij over the conveyor pool (learned, sums to 1)
+    policy: MultiModalTrustPolicy
+    trust: dict[str, float]  # channel name (conveyor entity id) -> learned weight, sums to 1
     achieved_return: float  # R_i: mean episode return over a held-out eval batch
     returns: list[float] = field(default_factory=list)  # mean training return per update
 
@@ -37,31 +38,33 @@ def _rewards_to_go(rewards: list[float], gamma: float) -> list[float]:
     return out
 
 
-def _encode_obs(obs: list[str], dim: int) -> torch.Tensor:
-    """Stack the per-conveyor proses into a ``[n_conveyors, dim]`` feature matrix."""
-    feats = np.stack([encode_prose(o, dim) for o in obs])
-    return torch.from_numpy(feats)
-
-
-def _run_episode(
-    arena: TrustArena, policy: TrustPolicyNet, dim: int, *, grad: bool
+async def _run_episode(
+    arena: TrustArena, policy: MultiModalTrustPolicy, dim: int, *, grad: bool
 ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[float]]:
-    obs = arena.reset()
+    obs = await arena.reset()
     logps: list[torch.Tensor] = []
     entropies: list[torch.Tensor] = []
     rewards: list[float] = []
     done = False
     while not done:
-        features = _encode_obs(obs, dim)
-        logits = policy(features) if grad else policy(features).detach()
+        text_feats, image_layers = build_features(obs, arena.spec, dim)
+        logits = policy(text_feats, image_layers)
+        if not grad:
+            logits = logits.detach()
         dist = Categorical(logits=logits)
         action = dist.sample()
         if grad:
             logps.append(dist.log_prob(action))
             entropies.append(dist.entropy())
-        obs, reward, done, _ = arena.step(int(action.item()))
+        obs, reward, done, _ = await arena.step(int(action.item()))
         rewards.append(reward)
     return logps, entropies, rewards
+
+
+def rollout(arena: TrustArena, policy: MultiModalTrustPolicy, dim: int) -> tuple[float, set]:
+    """Run one sampled episode; return ``(total return, visited cells)`` for heatmap deposition."""
+    _, _, rewards = asyncio.run(_run_episode(arena, policy, dim, grad=False))
+    return sum(rewards), set(arena.visited)
 
 
 def train_cohort(
@@ -77,9 +80,10 @@ def train_cohort(
     seed: int = 0,
 ) -> CohortResult:
     torch.manual_seed(seed)
-    policy = TrustPolicyNet(dim, arena.n_conveyors, N_ACTIONS)
+    spec = arena.spec
+    policy = MultiModalTrustPolicy(dim, len(spec.text_names), spec.image_specs, N_ACTIONS)
     optimizer = torch.optim.Adam(policy.parameters(), lr=lr)
-    result = CohortResult(policy=policy, trust=[], achieved_return=0.0)
+    result = CohortResult(policy=policy, trust={}, achieved_return=0.0)
 
     for _ in range(updates):
         batch_logps: list[torch.Tensor] = []
@@ -88,7 +92,7 @@ def train_cohort(
         episode_totals: list[float] = []
 
         for _ in range(episodes_per_update):
-            logps, entropies, rewards = _run_episode(arena, policy, dim, grad=True)
+            logps, entropies, rewards = asyncio.run(_run_episode(arena, policy, dim, grad=True))
             batch_logps.extend(logps)
             batch_entropies.extend(entropies)
             batch_returns.extend(_rewards_to_go(rewards, gamma))
@@ -107,8 +111,9 @@ def train_cohort(
 
     # R_i: mean return over a held-out eval batch (sampled, no gradient).
     eval_totals = [
-        sum(_run_episode(arena, policy, dim, grad=False)[2]) for _ in range(eval_episodes)
+        sum(asyncio.run(_run_episode(arena, policy, dim, grad=False))[2])
+        for _ in range(eval_episodes)
     ]
     result.achieved_return = sum(eval_totals) / len(eval_totals)
-    result.trust = policy.trust_weights.tolist()
+    result.trust = dict(zip(spec.channel_names, policy.trust_weights.tolist(), strict=True))
     return result

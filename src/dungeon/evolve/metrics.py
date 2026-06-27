@@ -1,56 +1,75 @@
-"""The falsifiability gate: a fidelity metric independent of any single goal.
+"""The falsifiability gate: goal-agnostic fidelity, plus the per-layer ablation comparison.
 
-The spec insists we pin down a goal-agnostic fidelity measure before Phase 2 ships, or the
-central claim ("the lens tends toward truth/balance") is untestable. We implement the
-cheapest of its candidates — **cross-goal (goal-swap) transfer**: take a policy trained for
-goal G1 against the frozen conveyor pool, evaluate it *unchanged* under a different goal G2,
-and report the achieved return. A lens that encoded only G1's answers transfers poorly; one
-that surfaced shared world structure lets the swapped-goal agent still do something sensible.
-(Probe-recoverability is the natural next metric; deferred to keep Phase 2 bounded.)
+Two measurements, neither tied to one goal:
+
+- **cross-goal (goal-swap) transfer** — a policy trained for goal G1 against a frozen lens stack,
+  evaluated *unchanged* under goal G2. A lens that encoded only G1's answers transfers poorly; one
+  that surfaced shared world structure lets the swapped-goal agent still do something sensible.
+- **ablation sweep** — train a cohort under several lens subsets (the toggleable stack) and report
+  mean return per subset: the controlled perception↔agency test for "which channel helps."
+
+Superstition is *observed*, not asserted: the heatmap arm of an ablation simply shows up here as a
+return number, to be read alongside the others — no test claims it must rise or fall.
 """
 
 from collections.abc import Sequence
 
-from torch.distributions import Categorical
-
 from dungeon.components import Goal
-from dungeon.conveyor.genome import GenomeConveyor
+from dungeon.conveyor.lens import Lens
 from dungeon.evolve.env import TrustArena
-from dungeon.evolve.inner import _encode_obs
-from dungeon.rl.trust_policy import TrustPolicyNet
+from dungeon.evolve.inner import rollout, train_cohort
+from dungeon.rl.trust_policy import MultiModalTrustPolicy
 from dungeon.worldmap import DungeonMap
 
 
 def evaluate_policy(
-    arena: TrustArena, policy: TrustPolicyNet, dim: int, *, episodes: int = 8
+    arena: TrustArena, policy: MultiModalTrustPolicy, dim: int, *, episodes: int = 8
 ) -> float:
     """Mean episode return of a frozen policy in ``arena`` (sampled actions, no gradient)."""
-
-    totals: list[float] = []
-    for _ in range(episodes):
-        obs = arena.reset()
-        done = False
-        total = 0.0
-        while not done:
-            logits = policy(_encode_obs(obs, dim)).detach()
-            action = int(Categorical(logits=logits).sample().item())
-            obs, reward, done, _ = arena.step(action)
-            total += reward
-        totals.append(total)
+    totals = [rollout(arena, policy, dim)[0] for _ in range(episodes)]
     return sum(totals) / len(totals)
 
 
 def cross_goal_transfer(
     dungeon: DungeonMap,
-    conveyors: Sequence[GenomeConveyor],
-    policy: TrustPolicyNet,
+    lenses: Sequence[Lens],
+    policy: MultiModalTrustPolicy,
     eval_goal: Goal,
     dim: int,
     *,
     max_steps: int = 60,
     episodes: int = 8,
 ) -> float:
-    """Evaluate a policy trained for one goal under ``eval_goal``, on the frozen conveyors."""
-
-    arena = TrustArena(dungeon, conveyors, eval_goal, max_steps=max_steps)
+    """Evaluate a policy trained for one goal under ``eval_goal``, on the frozen lens stack."""
+    arena = TrustArena(dungeon, lenses, eval_goal, max_steps=max_steps)
     return evaluate_policy(arena, policy, dim, episodes=episodes)
+
+
+def ablation_sweep(
+    dungeon: DungeonMap,
+    lenses: Sequence[Lens],
+    goal: Goal,
+    dim: int,
+    *,
+    stacks: Sequence[tuple[str, set[str]]],
+    max_steps: int = 60,
+    updates: int = 10,
+    episodes_per_update: int = 4,
+    seed: int = 0,
+) -> dict[str, float]:
+    """Train a fresh cohort under each ``(label, active-modalities)`` subset; return R per stack."""
+    results: dict[str, float] = {}
+    for label, mods in stacks:
+        subset = [lens for lens in lenses if lens.modality in mods]
+        if not subset:
+            continue
+        arena = TrustArena(dungeon, subset, goal, max_steps=max_steps)
+        cohort = train_cohort(
+            arena,
+            dim=dim,
+            updates=updates,
+            episodes_per_update=episodes_per_update,
+            seed=seed,
+        )
+        results[label] = cohort.achieved_return
+    return results

@@ -65,10 +65,15 @@ async def capture(
     rotation: float = 0.0,
     zoom: float = 8.0,
     map_path: str | Path = "maps/dungeon.json",
+    heatmap: dict[str, Any] | None = None,
     width: int = 1280,
     height: int = 800,
 ) -> Path:
-    """Render the maze from ``tile``/``rotation`` in ``mode`` and save a PNG to ``out``."""
+    """Render the maze from ``tile``/``rotation`` in ``mode`` and save a PNG to ``out``.
+
+    When ``heatmap`` (a ``build_heatmap_frame`` payload) is given, the traversal overlay is
+    drawn on top — exercised by the heatmap screenshot test.
+    """
 
     if not _DIST.exists():
         raise SystemExit("Build the viewer first: (cd viewer && npm install && npm run build)")
@@ -89,6 +94,8 @@ async def capture(
             await page.wait_for_function("() => window.__viewer && window.__viewer.ready")
             await page.evaluate("(d) => window.__viewer.loadInit(d)", init)
             await page.evaluate("(d) => window.__viewer.loadState(d)", state)
+            if heatmap is not None:
+                await page.evaluate("(d) => window.__viewer.loadHeatmap(d)", heatmap)
             await page.evaluate(
                 "(a) => window.__viewer.setCameraTile(a[0], a[1], a[2], a[3], a[4])",
                 [mode, x, y, rotation, zoom],

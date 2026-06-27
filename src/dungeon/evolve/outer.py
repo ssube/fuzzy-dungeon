@@ -1,21 +1,26 @@
-"""The outer evolutionary loop: aggregate trust-weighted success, evolve the conveyors.
+"""The outer evolutionary loop: aggregate trust-weighted success, evolve the lenses.
 
-Each generation: build the conveyor pool from the population's genes; for every goal, run
-the inner loop to learn a policy + trust over the pool; record each cohort's edges onto its
-delegate; read conveyor fitness ``F_j = Σ_i w_ij·R_i`` off the graph; snapshot the world as
-``gen_n``; then truncation-select + mutate the genes into the next generation. We *observe*
-whether degenerate (e.g. fixated) conveyors emerge and fade — we do not target it.
+Each generation: build the lens stack from the population's genes; for every goal, run the inner
+loop to learn a policy + trust over the *whole* stack; deposit each cohort's return-weighted path
+into the shared memory map; record each cohort's edges onto its delegate; read conveyor fitness
+``F_j = Σ_i w_ij·R_i`` off the graph (over every lens, none privileged); decay the memory map;
+snapshot the world as ``gen_n`` (plus the prose cache, the one non-recomputable channel); then
+truncation-select + mutate each gene-type pool. Degenerate (e.g. fixated) lenses are *observed*,
+not targeted.
 """
 
+import json
 import random
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dungeon.conveyor.llm import CachingAdapter, FakeAdapter, OllamaAdapter, OpenRouterAdapter
+from dungeon.conveyor.llm.base import LLMAdapter
 from dungeon.evolve.env import TrustArena
 from dungeon.evolve.goals import default_goals
-from dungeon.evolve.inner import train_cohort
-from dungeon.evolve.metrics import cross_goal_transfer
-from dungeon.evolve.population import Population
+from dungeon.evolve.inner import rollout, train_cohort
+from dungeon.evolve.metrics import ablation_sweep, cross_goal_transfer
+from dungeon.evolve.population import DEFAULT_LAYERS, Population
 from dungeon.rl.env import simple_arena
 from dungeon.worldmap import DungeonMap
 
@@ -23,16 +28,42 @@ from dungeon.worldmap import DungeonMap
 @dataclass
 class GenerationStats:
     generation: int
-    fitness: list[float]  # F_j across the conveyor pool, read from the graph
+    fitness: list[float]  # F_j over every lens, read from the graph
+    conveyor_names: list[str]  # channel id per fitness entry (canonical order)
     returns: dict[str, float]  # R_i per goal
-    trust: dict[str, list[float]]  # w_i per goal (over the pool)
+    channel_trust: dict[str, dict[str, float]]  # per goal: trust over all channels
     transfer: float  # cross-goal (goal-swap) transfer metric
+    seeds: dict[str, int]  # per-goal cohort seed (for exact replay)
 
 
 @dataclass
 class EvolveResult:
     population: Population
     stats: list[GenerationStats] = field(default_factory=list)
+    ablation: dict[str, float] = field(default_factory=dict)
+
+
+def make_adapter(backend: str) -> CachingAdapter:
+    """Wrap the chosen prose backend in a cache (hermetic ``fake`` for tests; real otherwise)."""
+    base: LLMAdapter
+    if backend == "fake":
+        base = FakeAdapter()
+    elif backend == "openrouter":
+        base = OpenRouterAdapter()
+    else:
+        base = OllamaAdapter()
+    return CachingAdapter(base)
+
+
+def _ablation_stacks(layers: tuple[str, ...]) -> list[tuple[str, set[str]]]:
+    active = set(layers)
+    text_mods = active & {"text", "json", "prose"}
+    stacks: list[tuple[str, set[str]]] = [("text", text_mods)]
+    for m in ("colormap", "depth", "heatmap"):
+        if m in active:
+            stacks.append((f"+{m}", text_mods | {m}))
+    stacks.append(("all", active))
+    return stacks
 
 
 def evolve(
@@ -40,6 +71,11 @@ def evolve(
     generations: int = 5,
     pop_size: int = 8,
     dungeon: DungeonMap | None = None,
+    layers: tuple[str, ...] = DEFAULT_LAYERS,
+    llm_backend: str = "fake",
+    model: str = "",
+    n_vision_per_modality: int = 1,
+    deposit_rollouts: int = 3,
     max_steps: int = 60,
     max_tokens: int = 48,
     dim: int = 96,
@@ -54,50 +90,86 @@ def evolve(
     n_monsters = len(dungeon.spawns.get("monsters", []))
     n_treasure = len(dungeon.spawns.get("treasure", []))
     goals = default_goals(n_monsters, n_treasure, max_steps)
+    adapter = make_adapter(llm_backend)
 
-    pop = Population.seed(pop_size=pop_size, goals=goals, rng=rng, max_tokens=max_tokens)
+    pop = Population.seed(
+        pop_size=pop_size,
+        goals=goals,
+        rng=rng,
+        width=dungeon.width,
+        height=dungeon.height,
+        layers=layers,
+        n_vision_per_modality=n_vision_per_modality,
+        max_tokens=max_tokens,
+        model=model,
+    )
     Path(relics_dir).mkdir(parents=True, exist_ok=True)
     result = EvolveResult(population=pop)
 
     for gen in range(generations):
-        conveyors = pop.conveyors()
+        lenses = pop.lenses(adapter)
         returns: dict[str, float] = {}
-        trust: dict[str, list[float]] = {}
+        channel_trust: dict[str, dict[str, float]] = {}
+        seeds: dict[str, int] = {}
         policies = {}
 
         for i, goal in enumerate(goals):
-            arena = TrustArena(dungeon, conveyors, goal, max_steps=max_steps)
+            cohort_seed = seed + gen * 100 + i
+            arena = TrustArena(dungeon, lenses, goal, max_steps=max_steps)
             cohort = train_cohort(
                 arena,
                 dim=dim,
                 updates=updates,
                 episodes_per_update=episodes_per_update,
-                seed=seed + gen * 100 + i,
+                seed=cohort_seed,
             )
             pop.record_cohort(goal, cohort.achieved_return, cohort.trust)
+            for _ in range(deposit_rollouts):
+                ret, visited = rollout(arena, cohort.policy, dim)
+                pop.deposit(visited, ret)
             returns[goal.name] = cohort.achieved_return
-            trust[goal.name] = cohort.trust
+            channel_trust[goal.name] = cohort.trust
+            seeds[goal.name] = cohort_seed
             policies[goal.name] = cohort.policy
 
         fitness = pop.fitness()
         transfer = cross_goal_transfer(
-            dungeon, conveyors, policies[goals[0].name], goals[-1], dim, max_steps=max_steps
+            dungeon, lenses, policies[goals[0].name], goals[-1], dim, max_steps=max_steps
         )
+        pop.forget()
         pop.snapshot(f"gen_{gen}", str(relics_dir))
+        (Path(relics_dir) / f"gen_{gen}.prose.json").write_text(json.dumps(adapter.dump()))
+
         result.stats.append(
-            GenerationStats(gen, fitness, returns, trust, transfer)
+            GenerationStats(
+                generation=gen,
+                fitness=fitness,
+                conveyor_names=[str(c) for c in pop.conveyor_ids],
+                returns=returns,
+                channel_trust=channel_trust,
+                transfer=transfer,
+                seeds=seeds,
+            )
         )
 
         if log:
-            best = max(range(len(fitness)), key=lambda j: fitness[j])
+            best = max(range(len(fitness)), key=lambda j: fitness[j]) if fitness else -1
             fj = " ".join(f"{f:+.2f}" for f in fitness)
             rs = " ".join(f"{n}={r:+.2f}" for n, r in returns.items())
-            print(
-                f"gen {gen}: F_j=[{fj}]  best=conv{best}  R[{rs}]  "
-                f"swap-transfer={transfer:+.2f}"
-            )
+            print(f"gen {gen}: F_j=[{fj}]  best=#{best}  R[{rs}]  swap-transfer={transfer:+.2f}")
 
         if gen < generations - 1:
             pop.select_and_mutate(fitness, rng)
 
+    result.ablation = ablation_sweep(
+        dungeon,
+        pop.lenses(adapter),
+        goals[0],
+        dim,
+        stacks=_ablation_stacks(layers),
+        max_steps=max_steps,
+        updates=max(5, updates // 3),
+        episodes_per_update=max(2, episodes_per_update // 2),
+        seed=seed,
+    )
     return result

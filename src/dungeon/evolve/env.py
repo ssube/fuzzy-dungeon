@@ -1,20 +1,25 @@
-"""The Phase-2 arena: one hero, a *pool* of conveyors, one concrete goal.
+"""The Phase-3 arena: one hero, a *stack of trusted lenses*, one concrete goal.
 
-Differs from the Phase-1 :class:`~dungeon.rl.env.DungeonEnv` in exactly two ways, reusing
-its tick machinery (:func:`~dungeon.rl.env.build_arena` and the world-query helpers):
+Reuses the Phase-1 tick machinery (:func:`~dungeon.rl.env.build_arena` and the world-query
+helpers) and differs in two ways:
 
-1. **Observation is a list** — one prose per conveyor in the pool. The trust policy encodes
-   each and learns a weight over them, so the hero is choosing *whom to believe*.
-2. **Reward is goal-conditioned** — shaped toward the hero's concrete :class:`Goal`
-   condition (kills / chests / survival), with a terminal bonus when that condition is met.
+1. **Observation is a channel stack** — each lens (text or image) renders one channel; the trust
+   policy encodes them and learns a weight over the union, so the hero chooses *which lens to
+   believe*. Rendering is async because the ``prose`` lens awaits an LLM.
+2. **Reward is goal-conditioned** — shaped toward the hero's concrete :class:`Goal` condition
+   (kills / chests / survival), with a terminal bonus when met.
+
+The hero's visited cells are tracked each episode so the outer loop can deposit return-weighted
+mass into the shared traversal map (the stigmergy memory lens).
 """
 
 from collections.abc import Sequence
 from typing import Any
 
 from dungeon.components import Goal, Position
-from dungeon.conveyor.genome import GenomeConveyor
+from dungeon.conveyor.lens import Lens
 from dungeon.evolve import goals as goal_rules
+from dungeon.evolve.channels import Observation, StackSpec, stack_spec
 from dungeon.rl.env import (
     TICK_DELTA,
     ArenaHandle,
@@ -31,12 +36,12 @@ from relics import EntityId, World
 
 
 class TrustArena:
-    """Single-hero env over a conveyor *pool*, rewarded toward one concrete goal."""
+    """Single-hero env over a *lens stack*, rewarded toward one concrete goal."""
 
     def __init__(
         self,
         dungeon: DungeonMap,
-        conveyors: Sequence[GenomeConveyor],
+        lenses: Sequence[Lens],
         goal: Goal,
         *,
         max_steps: int = 60,
@@ -50,7 +55,8 @@ class TrustArena:
         clear_bonus: float = 2.0,
     ) -> None:
         self.dungeon = dungeon
-        self.conveyors = list(conveyors)
+        self.lenses = list(lenses)
+        self.spec: StackSpec = stack_spec(self.lenses)
         self.goal = goal
         self.max_steps = max_steps
         self.step_penalty = step_penalty
@@ -69,14 +75,11 @@ class TrustArena:
         self._hero_max_hp: int
         self._initial_treasure: int
         self.steps: int = 0
-
-    @property
-    def n_conveyors(self) -> int:
-        return len(self.conveyors)
+        self.visited: set[tuple[int, int]] = set()
 
     # --- lifecycle ---------------------------------------------------------
 
-    def reset(self) -> list[str]:
+    async def reset(self) -> Observation:
         handle = build_arena(self.dungeon)
         self._handle = handle
         self.world = handle.world
@@ -85,9 +88,11 @@ class TrustArena:
         self._hero_max_hp = handle.hero_max_hp
         self._initial_treasure = len(treasure_cells(self.world))
         self.steps = 0
-        return self._obs()
+        self.visited = set()
+        self._mark_visited()
+        return await self._obs()
 
-    def step(self, action: int) -> tuple[list[str], float, bool, dict[str, Any]]:
+    async def step(self, action: int) -> tuple[Observation, float, bool, dict[str, Any]]:
         prev_hp = hero_hp(self.world, self.hero_id)
         prev_kills = self._kills()
         prev_collected = self._collected()
@@ -105,6 +110,7 @@ class TrustArena:
             reward += self.death_penalty
             done = True
         else:
+            self._mark_visited()
             reward += self._goal_progress_reward(prev_kills, prev_collected)
             new_dist = self._goal_dist()
             if prev_dist is not None and new_dist is not None:
@@ -119,8 +125,14 @@ class TrustArena:
             done = True
 
         info = {"steps": self.steps, "satisfied": self._satisfied(alive), "alive": alive}
-        obs = [] if done else self._obs()
+        obs = Observation() if done else await self._obs()
         return obs, reward, done, info
+
+    def _mark_visited(self) -> None:
+        hero = hero_entity(self.world, self.hero_id)
+        if hero is not None:
+            pos = hero.get_component(Position)
+            self.visited.add((pos.x, pos.y))
 
     # --- goal evaluation (concrete, query-backed) --------------------------
 
@@ -162,5 +174,12 @@ class TrustArena:
 
     # --- observation -------------------------------------------------------
 
-    def _obs(self) -> list[str]:
-        return [conv.render(self.world, self.hero_id) for conv in self.conveyors]
+    async def _obs(self) -> Observation:
+        obs = Observation()
+        for lens in self.lenses:
+            value = await lens.produce(self.world, self.dungeon, self.hero_id)
+            if lens.kind == "text":
+                obs.text[lens.name] = value  # type: ignore[assignment]
+            else:
+                obs.images[lens.name] = value  # type: ignore[assignment]
+        return obs
