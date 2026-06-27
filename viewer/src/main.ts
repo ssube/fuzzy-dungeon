@@ -1,6 +1,6 @@
 import { DungeonScene, type ViewMode } from "./scene";
 import { defaultTextures, tilesetTextures } from "./textures";
-import type { HeatmapFrame, InitFrame, StateFrame } from "./types";
+import type { HeatmapFrame, InitFrame, StateFrame, TrustFrame } from "./types";
 import { connectBridge } from "./ws";
 
 const BRIDGE_URL = "ws://localhost:8765";
@@ -78,10 +78,31 @@ function loadHeatmap(frame: HeatmapFrame): void {
   scene.loadHeatmap(frame);
 }
 
+const trustEl = document.getElementById("trust")!;
+const trustRowsEl = document.getElementById("trust-rows")!;
+
+function loadTrust(frame: TrustFrame): void {
+  const heading = trustEl.querySelector("h4")!;
+  heading.textContent = `Lens trust — ${frame.goal}`;
+  trustRowsEl.replaceChildren(
+    ...frame.channels.map((ch) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML =
+        `<span class="name">${ch.label}</span>` +
+        `<span class="bar"><span class="fill" style="width:${Math.round(ch.weight * 100)}%"></span></span>` +
+        `<span class="pct">${Math.round(ch.weight * 100)}%</span>`;
+      return row;
+    }),
+  );
+  trustEl.style.display = "block";
+}
+
 connectBridge(BRIDGE_URL, {
   onInit: loadInit,
   onState: loadState,
   onHeatmap: loadHeatmap,
+  onTrust: loadTrust,
   onStatus: (live) => {
     statusEl.textContent = live ? "live" : "disconnected";
     statusEl.className = live ? "live" : "down";
@@ -96,6 +117,7 @@ declare global {
       loadInit: (frame: InitFrame) => void;
       loadState: (frame: StateFrame) => void;
       loadHeatmap: (frame: HeatmapFrame) => void;
+      loadTrust: (frame: TrustFrame) => void;
       setHeatmapVisible: (visible: boolean) => void;
       setMode: (mode: ViewMode) => void;
       setCameraTile: (mode: ViewMode, x: number, y: number, rotationDeg: number, zoom?: number) => void;
@@ -110,6 +132,7 @@ window.__viewer = {
   loadInit,
   loadState,
   loadHeatmap,
+  loadTrust,
   setHeatmapVisible: (visible) => scene.setHeatmapVisible(visible),
   setMode: (mode) => scene.setMode(mode),
   setCameraTile: (mode, x, y, rotationDeg, zoom) => scene.setCameraTile(mode, x, y, rotationDeg, zoom),

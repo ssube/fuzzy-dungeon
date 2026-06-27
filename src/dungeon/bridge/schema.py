@@ -77,6 +77,19 @@ def build_state_frame(world: World, tick: int, new_deaths: list[DeathEvent]) -> 
     }
 
 
+def build_trust_frame(goal: str, channels: list[tuple[str, float]]) -> dict[str, Any]:
+    """The learned per-channel trust of the hero now playing — for the viewer HUD.
+
+    ``channels`` is ``(label, weight)`` in canonical lens order; the weights are a softmax so
+    they sum to 1. Purely informational: the viewer renders it as a labelled bar list.
+    """
+    return {
+        "type": "trust",
+        "goal": goal,
+        "channels": [{"label": label, "weight": weight} for label, weight in channels],
+    }
+
+
 def build_heatmap_frame(tmap: TraversalMap) -> dict[str, Any]:
     """A low-res traversal-heatmap overlay: per-cell intensity normalized to ``[0, 1]``.
 

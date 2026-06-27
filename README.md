@@ -42,6 +42,20 @@ uv run dungeon                       # bridge on ws://localhost:8765
 cd viewer && npm run dev             # open the printed URL; toggle 2D / 3D
 ```
 
+`uv run dungeon` is the **scripted Phase-0 sim** (hardcoded AI, no learning) — its
+`relics/gen_0.json` snapshot has no conveyors or genes by design. The run ends when a side is
+wiped out *or* all treasure has been looted.
+
+To watch a **trained, genetically-evolved hero** instead — one that acts on a learned softmax
+*trust* over its lens stack — use watch mode. It trains one cohort up front (the warmup), then
+streams that hero to the same viewer, **looping episodes continuously**; the HUD shows its
+per-channel trust and the traversal heatmap overlay:
+
+```bash
+uv run dungeon-watch --goal looter --layers text,colormap,depth,heatmap   # bridge on :8765
+cd viewer && npm run dev                                                   # open the URL
+```
+
 The **3D view** is a first-person walk through extruded, brick-textured corridors
 (Windows-3D-Maze style); the **2D view** is a top-down overview. Entities are drawn by
 their `Shape` component (hero = cube, monster = sphere, treasure = tube). You can pick a

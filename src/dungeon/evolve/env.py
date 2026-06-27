@@ -77,6 +77,11 @@ class TrustArena:
         self.steps: int = 0
         self.visited: set[tuple[int, int]] = set()
 
+    @property
+    def outcome(self):
+        """The current episode's outcome log (deaths/kills/treasure), set by :meth:`reset`."""
+        return self._handle.outcome
+
     # --- lifecycle ---------------------------------------------------------
 
     async def reset(self) -> Observation:

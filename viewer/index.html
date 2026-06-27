@@ -33,6 +33,17 @@
         border: 1px solid #2a2f55; line-height: 1.6;
       }
       .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+      #trust {
+        position: absolute; top: 12px; right: 12px; z-index: 10; font-size: 12px; min-width: 180px;
+        background: rgba(12, 15, 32, 0.72); padding: 8px 12px; border-radius: 8px;
+        border: 1px solid #2a2f55; line-height: 1.5; display: none;
+      }
+      #trust h4 { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #9fb0ff; }
+      #trust .row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+      #trust .name { width: 64px; flex: none; color: #cdd3f0; }
+      #trust .bar { flex: 1; height: 8px; background: #11142e; border-radius: 4px; overflow: hidden; }
+      #trust .fill { height: 100%; background: linear-gradient(90deg, #4f9dff, #9b6bff); }
+      #trust .pct { width: 34px; flex: none; text-align: right; color: #8a93c8; }
     </style>
   </head>
   <body>
@@ -48,6 +59,7 @@
       <label>floor# <input type="number" id="flooridx" value="0" min="0" /></label>
       <label>wall# <input type="number" id="wallidx" value="1" min="0" /></label>
     </div>
+    <div id="trust"><h4>Lens trust</h4><div id="trust-rows"></div></div>
     <div id="legend">
       <div><span class="swatch" style="background:#4f9dff"></span>hero</div>
       <div><span class="swatch" style="background:#ff5a5a"></span>monster</div>

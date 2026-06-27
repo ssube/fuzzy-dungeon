@@ -41,4 +41,15 @@ export interface HeatmapFrame {
   cells: number[]; // row-major intensity in [0, 1]
 }
 
-export type Frame = InitFrame | StateFrame | HeatmapFrame;
+export interface TrustChannel {
+  label: string;
+  weight: number; // softmax weight in [0, 1]
+}
+
+export interface TrustFrame {
+  type: "trust";
+  goal: string;
+  channels: TrustChannel[];
+}
+
+export type Frame = InitFrame | StateFrame | HeatmapFrame | TrustFrame;

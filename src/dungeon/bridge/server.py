@@ -36,6 +36,7 @@ class SceneBridge:
         self._server: Server | None = None
         self._sent_deaths = 0
         self._first_client = asyncio.Event()
+        self._sticky: list[str] = []  # frames (trust/heatmap) re-sent to every new client
 
     @property
     def client_count(self) -> int:
@@ -48,12 +49,41 @@ class SceneBridge:
     async def start(self) -> None:
         self._server = await websockets.serve(self._handle, self.host, self.port)
 
+    def retarget(self, world: World, outcome: OutcomeLog) -> None:
+        """Point the bridge at a freshly-built arena world (used when looping episodes)."""
+        self.world = world
+        self.outcome = outcome
+        self._sent_deaths = 0
+
+    async def send_frame(self, frame: dict) -> None:
+        """Send a one-off frame (e.g. a live heatmap update) to current clients, not stored."""
+        if not self._clients:
+            return
+        payload = json.dumps(frame)
+        await asyncio.gather(
+            *(client.send(payload) for client in list(self._clients)),
+            return_exceptions=True,
+        )
+
+    async def push_sticky(self, frame: dict) -> None:
+        """Record a frame that should also be replayed to every new client (trust/heatmap),
+        and send it to anyone already connected."""
+        payload = json.dumps(frame)
+        self._sticky.append(payload)
+        if self._clients:
+            await asyncio.gather(
+                *(client.send(payload) for client in list(self._clients)),
+                return_exceptions=True,
+            )
+
     async def _handle(self, websocket: ServerConnection) -> None:
         self._clients.add(websocket)
         self._first_client.set()
         try:
             await websocket.send(json.dumps(self._init_frame))
             await websocket.send(json.dumps(build_state_frame(self.world, self.clock.tick, [])))
+            for payload in self._sticky:  # replay trust/heatmap so a late viewer sees them
+                await websocket.send(payload)
             async for _ in websocket:  # we don't expect inbound messages; just keep the socket open
                 pass
         except websockets.ConnectionClosed:
