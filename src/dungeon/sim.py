@@ -9,7 +9,7 @@ from pathlib import Path
 
 from dungeon.bridge import SceneBridge
 from dungeon.clock import Clock
-from dungeon.components import Team
+from dungeon.components import Dead, Hero, Monster
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
 from dungeon.systems import CombatSystem, MovementSystem, ScriptedAISystem
@@ -19,16 +19,15 @@ from relics import World, save_relic
 TICK_DELTA = 0.1
 
 
-def _teams_present(world: World) -> set[str]:
-    return {
-        e.get_component(Team).team_id for e in world.query().with_all([Team]).execute_entities()
-    }
-
-
 def _cleared(world: World) -> bool:
-    """The run ends when either side is wiped out."""
-    teams = _teams_present(world)
-    return "monsters" not in teams or "heroes" not in teams
+    """The run ends when either side is wiped out.
+
+    "Living heroes" is the intersection of the ``Hero`` and (not-)``Dead`` component
+    indexes — ``with_all([Hero]).with_none([Dead])`` resolves to that set operation.
+    """
+    a_hero = next(world.query().with_all([Hero]).with_none([Dead]).execute_ids(), None)
+    a_monster = next(world.query().with_all([Monster]).with_none([Dead]).execute_ids(), None)
+    return a_hero is None or a_monster is None
 
 
 def _print_summary(outcome: OutcomeLog, world: World, tick: int) -> None:

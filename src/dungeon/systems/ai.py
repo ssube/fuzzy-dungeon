@@ -8,7 +8,7 @@ mirrors the planning/action separation in the spec: this system *plans* (writes 
 
 from relics.query import QueryBuilder
 
-from dungeon.components import AgentTag, Dead, Health, Intent, Position, Team, Treasure
+from dungeon.components import AgentTag, Dead, Health, Hero, Intent, Monster, Position, Treasure
 from dungeon.grid import Cell, Grid
 from dungeon.util import replace_component
 from relics import Entity, System
@@ -38,18 +38,17 @@ class ScriptedAISystem(System):
         self.grid = grid
 
     def query(self) -> QueryBuilder:
-        return self.q.with_all([AgentTag, Position, Team, Health]).with_none([Dead])
+        return self.q.with_all([AgentTag, Position, Health]).with_none([Dead])
 
     def process(self, entities: list[Entity], components: list, delta: float) -> None:
         living = entities
         occupied = {_cell(e) for e in living}
-        heroes = [e for e in living if e.get_component(Team).team_id == "heroes"]
-        monsters = [e for e in living if e.get_component(Team).team_id == "monsters"]
+        heroes = [e for e in living if e.has_component(Hero)]
+        monsters = [e for e in living if e.has_component(Monster)]
         treasure = list(self.world.query().with_all([Treasure, Position]).execute_entities())
 
         for agent in living:
-            team = agent.get_component(Team).team_id
-            if team == "heroes":
+            if agent.has_component(Hero):
                 goal = self._hero_goal(agent, monsters, treasure)
             else:
                 goal = self._monster_goal(agent, heroes)

@@ -26,9 +26,25 @@ class Health(Component):
 
 @dataclass(frozen=True)
 class Team(Component):
-    """Faction the entity fights for: ``"heroes"`` or ``"monsters"``."""
+    """Faction the entity fights for: ``"heroes"`` or ``"monsters"``.
+
+    Faction *data* — who fights whom (combat opposition) and the label sent to the
+    viewer. For deciding "is this a hero?", prefer the :class:`Hero`/:class:`Monster`
+    role markers, which Relics can index for fast partition queries.
+    """
 
     team_id: str
+
+
+@dataclass(frozen=True)
+class Hero(Component):
+    """Marker: this entity is a hero. A role tag (not a string compared on ``Team``)
+    so Relics can index ``with_all([Hero])`` — the ECS-idiomatic "all heroes" query."""
+
+
+@dataclass(frozen=True)
+class Monster(Component):
+    """Marker: this entity is a monster — the indexable counterpart to :class:`Hero`."""
 
 
 @dataclass(frozen=True)
@@ -61,8 +77,15 @@ class Treasure(Component):
 
 
 @dataclass(frozen=True)
+class Door(Component):
+    """Marker: this entity is a door. Orthogonal to :class:`Locked` — a door can be
+    unlocked and a chest can be locked — so door-ness is its own component."""
+
+
+@dataclass(frozen=True)
 class Locked(Component):
-    """Marker: this entity (e.g. a door) is locked. Its own component, not a flag."""
+    """Marker: this entity is locked. Its own trait, not a door field — a treasure
+    chest or a door can each independently carry it."""
 
 
 @dataclass(frozen=True)

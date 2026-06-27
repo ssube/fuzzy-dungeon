@@ -13,7 +13,7 @@ bigram text encoder binds onto, so "which thing is which way" survives the
 bag-of-tokens compression. Compass: +x = east, -x = west, +y = south, -y = north.
 """
 
-from dungeon.components import Health, Position, Team, Treasure
+from dungeon.components import Health, Hero, Monster, Position, Treasure
 from relics import EntityId, World
 
 # The single Phase 1 goal, stated in prose for spec faithfulness (no trust, one goal).
@@ -38,14 +38,14 @@ def _bucket_health(hp: Health) -> str:
 
 
 def _kind(world: World, entity_id: EntityId) -> str:
-    # Kind is decided by which components the entity actually has, not its prefab label.
+    # Kind is decided by which marker components the entity has, not its prefab label.
     entity = world.get_entity(entity_id)
     if entity.has_component(Treasure):
         return "treasure"
-    if entity.has_component(Team):
-        return {"heroes": "hero", "monsters": "monster"}.get(
-            entity.get_component(Team).team_id, "thing"
-        )
+    if entity.has_component(Hero):
+        return "hero"
+    if entity.has_component(Monster):
+        return "monster"
     return "thing"
 
 

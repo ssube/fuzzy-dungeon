@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dungeon.components import Health, Team
+from dungeon.components import Health, Hero
 from relics import World
 
 
@@ -54,9 +54,7 @@ class OutcomeLog:
 
         # Survivors still in the world.
         survivor_ids: set[str] = set()
-        for entity in world.query().with_all([Team, Health]).execute_entities():
-            if entity.get_component(Team).team_id != "heroes":
-                continue
+        for entity in world.query().with_all([Hero, Health]).execute_entities():
             hero_id = str(entity.id)
             survivor_ids.add(hero_id)
             outcomes.append(

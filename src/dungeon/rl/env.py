@@ -16,7 +16,7 @@ from typing import Any
 from relics.query import QueryBuilder
 
 from dungeon.clock import Clock
-from dungeon.components import AgentTag, Dead, Health, Intent, Position, Team, Treasure
+from dungeon.components import AgentTag, Dead, Health, Hero, Intent, Monster, Position, Treasure
 from dungeon.conveyor.template import TemplateProseConveyor
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
@@ -132,11 +132,7 @@ class DungeonEnv:
         world.register_system(CombatSystem(outcome))
         world.observe(make_death_observer(outcome, Clock()))
 
-        hero = next(
-            e
-            for e in world.query().with_all([Team, Health, Position]).execute_entities()
-            if e.get_component(Team).team_id == "heroes"
-        )
+        hero = next(world.query().with_all([Hero]).execute_entities())
 
         self.world = world
         self.outcome = outcome
@@ -190,26 +186,24 @@ class DungeonEnv:
         return self.conveyor.render(self.world, self.hero_id)
 
     def _hero_alive(self) -> bool:
-        return self._hero_entity() is not None
+        return self.hero_id in self.world.query().with_all([Hero]).with_none([Dead]).execute_ids()
 
     def _hero_entity(self) -> Entity | None:
-        for e in self.world.query().with_all([Position]).execute_entities():
-            if e.id == self.hero_id:
-                return e
-        return None
+        return self.world.get_entity(self.hero_id) if self._hero_alive() else None
 
     def _hero_hp(self) -> int:
         hero = self._hero_entity()
         return hero.get_component(Health).current if hero is not None else 0
 
     def _objectives(self) -> list[tuple[int, int]]:
-        # An objective is a monster (enemy Team) or a chest (Treasure) — by component.
-        cells: list[tuple[int, int]] = []
-        for e in self.world.query().with_all([Position]).execute_entities():
-            is_monster = e.has_component(Team) and e.get_component(Team).team_id == "monsters"
-            if is_monster or e.has_component(Treasure):
-                pos = e.get_component(Position)
-                cells.append((pos.x, pos.y))
+        # Objectives = living monsters (Monster ∩ not-Dead) plus every remaining chest.
+        living_monsters = (
+            self.world.query().with_all([Monster]).with_none([Dead]).execute_entities()
+        )
+        cells = [(p.x, p.y) for e in living_monsters for p in [e.get_component(Position)]]
+        for chest in self.world.query().with_all([Treasure, Position]).execute_entities():
+            pos = chest.get_component(Position)
+            cells.append((pos.x, pos.y))
         return cells
 
     def _nearest_objective_dist(self) -> int | None:

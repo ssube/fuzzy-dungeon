@@ -11,7 +11,7 @@ Three.js scenes can read it directly, and so a future headless renderer can reus
 
 from typing import Any
 
-from dungeon.components import AgentTag, Health, Locked, Position, Shape, Team, Treasure
+from dungeon.components import Door, Health, Hero, Monster, Position, Shape, Team, Treasure
 from dungeon.outcomes import DeathEvent
 from dungeon.worldmap import DungeonMap
 from relics import Entity, World
@@ -26,16 +26,15 @@ def build_init_frame(dungeon: DungeonMap) -> dict[str, Any]:
     }
 
 
-_TEAM_KIND = {"heroes": "hero", "monsters": "monster"}
-
-
 def _kind(entity: Entity) -> str:
     if entity.has_component(Treasure):
         return "treasure"
-    if entity.has_component(Locked):
+    if entity.has_component(Door):
         return "door"
-    if entity.has_component(AgentTag) and entity.has_component(Team):
-        return _TEAM_KIND.get(entity.get_component(Team).team_id, "other")
+    if entity.has_component(Hero):
+        return "hero"
+    if entity.has_component(Monster):
+        return "monster"
     return "other"
 
 

@@ -2,7 +2,7 @@
 
 from typing import Protocol, runtime_checkable
 
-from dungeon.components import Health, Position, Team, Treasure
+from dungeon.components import Health, Hero, Monster, Position, Treasure
 from dungeon.conveyor.llm import LLMAdapter
 from relics import EntityId, World
 
@@ -36,8 +36,12 @@ def _describe(world: World, entity_id: EntityId) -> str:
     pos = entity.get_component(Position)
     if entity.has_component(Treasure):
         return f"treasure at ({pos.x},{pos.y}) worth {entity.get_component(Treasure).value}"
-    team = entity.get_component(Team).team_id if entity.has_component(Team) else "?"
-    kind = {"heroes": "hero", "monsters": "monster"}.get(team, "thing")
+    if entity.has_component(Hero):
+        kind = "hero"
+    elif entity.has_component(Monster):
+        kind = "monster"
+    else:
+        kind = "thing"
     if entity.has_component(Health):
         hp = entity.get_component(Health)
         return f"{kind} at ({pos.x},{pos.y}) hp {hp.current}/{hp.maximum}"
