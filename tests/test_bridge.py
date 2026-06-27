@@ -1,4 +1,4 @@
-from dungeon.bridge.schema import build_init_frame, build_state_frame
+from dungeon.bridge.schema import build_evolution_frame, build_init_frame, build_state_frame
 from dungeon.components import Intent
 from dungeon.outcomes import DeathEvent
 from dungeon.worldmap import DungeonMap
@@ -33,3 +33,23 @@ def test_state_frame_kinds_and_payload() -> None:
 
     shapes = {e["kind"]: e["shape"] for e in frame["entities"]}
     assert shapes == {"hero": "cube", "monster": "sphere", "treasure": "tube"}
+
+
+def test_evolution_frame_ranks_fitness_and_names_best() -> None:
+    frame = build_evolution_frame(
+        generation=1,
+        generations=3,
+        phase="generation-complete",
+        conveyor_names=["a", "b", "c"],
+        fitness=[0.5, 2.0, -1.0],
+        returns={"slayer": 1.25},
+        transfer=-0.5,
+    )
+
+    assert frame["type"] == "evolution"
+    assert frame["generation"] == 1
+    assert frame["generations"] == 3
+    assert frame["best"] == {"id": "b", "score": 2.0, "rank": 1}
+    assert [row["rank"] for row in frame["fitness"]] == [2, 1, 3]
+    assert frame["returns"] == {"slayer": 1.25}
+    assert frame["transfer"] == -0.5

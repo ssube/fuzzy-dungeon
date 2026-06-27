@@ -1,6 +1,28 @@
 from dungeon.rl.env import ACTION_NAMES, N_ACTIONS, DungeonEnv, simple_arena
 
 
+async def test_trust_arena_can_ignore_training_horizon_for_showcase() -> None:
+    from dungeon.components import Goal
+    from dungeon.evolve import goals as goal_rules
+    from dungeon.evolve.env import TrustArena
+
+    arena = TrustArena(
+        simple_arena(),
+        [],
+        Goal(name="survivor", kind=goal_rules.SURVIVE, target=1),
+        max_steps=1,
+        terminate_on_goal=False,
+        terminate_on_max_steps=False,
+    )
+    await arena.reset()
+
+    _, _, done, info = await arena.step(ACTION_NAMES.index("wait"))
+
+    assert info["satisfied"]
+    assert not info["game_done"]
+    assert not done
+
+
 def test_reset_returns_prose_and_places_hero() -> None:
     env = DungeonEnv(simple_arena())
     obs = env.reset()

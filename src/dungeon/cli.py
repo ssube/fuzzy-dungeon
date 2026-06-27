@@ -37,6 +37,15 @@ def _add_demo_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--host", default="localhost", help="Websocket bridge host.")
     p.add_argument("--port", type=int, default=8765, help="Websocket bridge port.")
     p.add_argument("--hz", type=float, default=10.0, help="Ticks per second (0 = unthrottled).")
+    p.add_argument(
+        "--stalemate-ticks",
+        type=int,
+        default=120,
+        help=(
+            "End playback after this many ticks with no movement, health, loot, "
+            "or death changes (0 disables)."
+        ),
+    )
     p.add_argument("--relics-dir", default="relics", help="Directory for relic snapshots.")
     p.add_argument("--outcomes", default="outcomes.json", help="Path for the outcome log.")
 
@@ -65,8 +74,28 @@ def _play(
             host=args.host,
             port=args.port,
             hz=args.hz,
+            stalemate_ticks=args.stalemate_ticks,
             **extra,
         )
+    )
+
+
+def _generated_default_dungeon(seed: int = DEFAULT_SEED) -> DungeonMap:
+    """Build the normal procedural dungeon used when learned commands are run without --map."""
+    spec = generate(
+        seed,
+        DEFAULT_WIDTH,
+        DEFAULT_HEIGHT,
+        n_heroes=DEFAULT_HEROES,
+        n_monsters=DEFAULT_MONSTERS,
+        n_treasure=DEFAULT_TREASURE,
+    )
+    return DungeonMap(
+        width=spec["width"],
+        height=spec["height"],
+        seed=spec["seed"],
+        tiles=spec["tiles"],
+        spawns=spec["spawns"],
     )
 
 
@@ -103,11 +132,11 @@ def _generate(args: argparse.Namespace) -> None:
 
 def _train(args: argparse.Namespace) -> None:
     from dungeon.conveyor.template import TemplateProseConveyor
-    from dungeon.rl.env import DungeonEnv, simple_arena
+    from dungeon.rl.env import DungeonEnv
     from dungeon.rl.play import PolicyDriver
     from dungeon.rl.reinforce import train
 
-    dungeon = load_map_file(args.map) if args.map else simple_arena()
+    dungeon = load_map_file(args.map) if args.map else _generated_default_dungeon()
     conveyor = TemplateProseConveyor(max_tokens=args.max_tokens)
     result = train(
         DungeonEnv(dungeon, conveyor, max_steps=args.max_steps),
@@ -134,10 +163,13 @@ def _evolve(args: argparse.Namespace) -> None:
     from dungeon.evolve.env import TrustArena
     from dungeon.evolve.outer import evolve
     from dungeon.evolve.play import TrustDriver, trust_channels
-    from dungeon.rl.env import simple_arena
 
-    dungeon = load_map_file(args.map) if args.map else simple_arena()
+    dungeon = load_map_file(args.map) if args.map else _generated_default_dungeon()
     layers = tuple(s.strip() for s in args.layers.split(",") if s.strip())
+    if not args.no_viewer:
+        asyncio.run(_evolve_live(args, dungeon, layers))
+        return
+
     result = evolve(
         generations=args.generations,
         pop_size=args.pop,
@@ -160,7 +192,14 @@ def _evolve(args: argparse.Namespace) -> None:
     last = result.stats[-1]
     best = max(last.returns, key=lambda name: last.returns[name])
     goal = next(g for g in result.goals if g.name == best)
-    arena = TrustArena(dungeon, result.lenses, goal, max_steps=result.max_steps)
+    arena = TrustArena(
+        dungeon,
+        result.lenses,
+        goal,
+        max_steps=result.max_steps,
+        terminate_on_goal=False,
+        terminate_on_max_steps=False,
+    )
     driver = TrustDriver(arena, result.policies[best], result.dim)
     sticky = build_trust_frame(goal.name, trust_channels(result.lenses, last.channel_trust[best]))
     print(f"Showcasing the best '{goal.name}' hero" + (" on a loop." if args.loop else "."))
@@ -173,6 +212,128 @@ def _evolve(args: argparse.Namespace) -> None:
         episodes=args.show_episodes,
         loop=args.loop,
         sticky=sticky,
+    )
+
+
+async def _evolve_live(
+    args: argparse.Namespace, dungeon: DungeonMap, layers: tuple[str, ...]
+) -> None:
+    from dungeon.bridge.schema import build_evolution_frame, build_heatmap_frame, build_trust_frame
+    from dungeon.bridge.server import SceneBridge
+    from dungeon.clock import Clock
+    from dungeon.evolve.env import TrustArena
+    from dungeon.evolve.outer import GenerationStats, evolve
+    from dungeon.evolve.play import TrustDriver, trust_channels
+    from dungeon.outcomes import OutcomeLog
+    from dungeon.sim import heatmap_streamer, play
+    from dungeon.worldmap import populate_world
+    from relics import World
+
+    display_world = World()
+    populate_world(display_world, dungeon)
+    bridge = SceneBridge(
+        dungeon,
+        display_world,
+        OutcomeLog(),
+        Clock(),
+        host=args.host,
+        port=args.port,
+    )
+    await bridge.start()
+    print(f"Viewer bridge live at ws://{args.host}:{args.port}")
+    if not args.no_wait:
+        print("Waiting for a viewer to connect... (open the Vite app)")
+        await bridge.wait_for_client()
+
+    loop = asyncio.get_running_loop()
+    frames: asyncio.Queue[dict] = asyncio.Queue()
+
+    def on_generation(stat: GenerationStats, tmap) -> None:
+        frame = build_evolution_frame(
+            generation=stat.generation,
+            generations=args.generations,
+            phase="generation-complete",
+            conveyor_names=stat.conveyor_names,
+            fitness=stat.fitness,
+            returns=stat.returns,
+            transfer=stat.transfer,
+        )
+        loop.call_soon_threadsafe(frames.put_nowait, frame)
+        if tmap is not None:
+            loop.call_soon_threadsafe(frames.put_nowait, build_heatmap_frame(tmap))
+
+    task = asyncio.create_task(
+        asyncio.to_thread(
+            evolve,
+            generations=args.generations,
+            pop_size=args.pop,
+            dungeon=dungeon,
+            layers=layers,
+            llm_backend=args.llm_backend,
+            model=args.model,
+            n_vision_per_modality=args.n_vision,
+            max_steps=args.max_steps,
+            max_tokens=args.max_tokens,
+            dim=args.dim,
+            updates=args.updates,
+            episodes_per_update=args.episodes_per_update,
+            seed=args.seed,
+            relics_dir=args.relics_dir,
+            log=True,
+            on_generation=on_generation,
+        )
+    )
+
+    while not task.done() or not frames.empty():
+        try:
+            frame = await asyncio.wait_for(frames.get(), timeout=0.1)
+        except TimeoutError:
+            continue
+        await bridge.push_sticky(frame)
+
+    result = await task
+    last = result.stats[-1]
+    best = max(last.returns, key=lambda name: last.returns[name])
+    goal = next(g for g in result.goals if g.name == best)
+    arena = TrustArena(
+        dungeon,
+        result.lenses,
+        goal,
+        max_steps=result.max_steps,
+        terminate_on_goal=False,
+        terminate_on_max_steps=False,
+    )
+    driver = TrustDriver(arena, result.policies[best], result.dim)
+    await bridge.push_sticky(
+        build_evolution_frame(
+            generation=last.generation,
+            generations=args.generations,
+            phase="showcase",
+            conveyor_names=last.conveyor_names,
+            fitness=last.fitness,
+            returns=last.returns,
+            transfer=last.transfer,
+        )
+    )
+    sticky = build_trust_frame(goal.name, trust_channels(result.lenses, last.channel_trust[best]))
+    print(f"Showcasing the best '{goal.name}' hero" + (" on a loop." if args.loop else "."))
+    await play(
+        driver,
+        dungeon,
+        relic_name=None,
+        on_tick=heatmap_streamer(dungeon.width, dungeon.height),
+        relics_dir=args.relics_dir,
+        outcomes_path=args.outcomes,
+        viewer=True,
+        wait_for_client=False,
+        host=args.host,
+        port=args.port,
+        hz=args.hz,
+        stalemate_ticks=args.stalemate_ticks,
+        episodes=args.show_episodes,
+        loop=args.loop,
+        sticky=sticky,
+        bridge=bridge,
     )
 
 

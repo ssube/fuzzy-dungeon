@@ -44,12 +44,31 @@
       #trust .bar { flex: 1; height: 8px; background: #11142e; border-radius: 4px; overflow: hidden; }
       #trust .fill { height: 100%; background: linear-gradient(90deg, #4f9dff, #9b6bff); }
       #trust .pct { width: 34px; flex: none; text-align: right; color: #8a93c8; }
+      #evolution {
+        position: absolute; right: 12px; bottom: 12px; z-index: 10; font-size: 12px; width: 320px;
+        background: rgba(12, 15, 32, 0.72); padding: 8px 12px; border-radius: 8px;
+        border: 1px solid #2a2f55; line-height: 1.5; display: none;
+      }
+      #evolution h4 { font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #9fb0ff; }
+      #evolution-meta { color: #cdd3f0; margin-bottom: 6px; }
+      #evolution-returns { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+      #evolution .pill {
+        background: #11142e; border: 1px solid #303664; border-radius: 4px;
+        padding: 1px 5px; color: #b9c2ed;
+      }
+      #evolution .row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+      #evolution .name { width: 82px; flex: none; color: #cdd3f0; }
+      #evolution .bar { flex: 1; height: 8px; background: #11142e; border-radius: 4px; overflow: hidden; }
+      #evolution .fill { display: block; height: 100%; background: linear-gradient(90deg, #6fe39a, #ffd24a); }
+      #evolution .negative .fill { background: linear-gradient(90deg, #ff7a7a, #ffb86b); }
+      #evolution .pct { width: 46px; flex: none; text-align: right; color: #8a93c8; }
     </style>
   </head>
   <body>
     <div id="app"></div>
     <div id="hud">
       <button id="mode">Switch to 2D</button>
+      <button id="camera">Camera: auto</button>
       <button id="heatmap">Heatmap: on</button>
       <span id="status" class="down">connecting…</span>
       <span id="tick"></span>
@@ -60,6 +79,12 @@
       <label>wall# <input type="number" id="wallidx" value="1" min="0" /></label>
     </div>
     <div id="trust"><h4>Lens trust</h4><div id="trust-rows"></div></div>
+    <div id="evolution">
+      <h4>Evolution</h4>
+      <div id="evolution-meta"></div>
+      <div id="evolution-returns"></div>
+      <div id="evolution-fitness"></div>
+    </div>
     <div id="legend">
       <div><span class="swatch" style="background:#4f9dff"></span>hero</div>
       <div><span class="swatch" style="background:#ff5a5a"></span>monster</div>

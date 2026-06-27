@@ -18,7 +18,7 @@ from typing import Protocol
 from dungeon.bridge import SceneBridge
 from dungeon.bridge.schema import build_heatmap_frame
 from dungeon.clock import Clock
-from dungeon.components import Dead, Hero, Monster, Position, Treasure
+from dungeon.components import Dead, Health, Hero, Monster, Position, Treasure
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
 from dungeon.render import heatmap as hm
@@ -27,6 +27,7 @@ from dungeon.worldmap import DungeonMap, build_grid, populate_world
 from relics import World, save_relic
 
 TICK_DELTA = 0.1
+DEFAULT_STALEMATE_TICKS = 120
 
 
 class Driver(Protocol):
@@ -163,6 +164,22 @@ def _summarize(outcome: OutcomeLog, world: World, episode: int, tick: int) -> No
     )
 
 
+def _progress_signature(world: World, outcome: OutcomeLog) -> tuple:
+    """World/outcome facts that should change when an episode is still making progress."""
+    entities = []
+    for entity in world.query().with_all([Position]).with_none([Dead]).execute_entities():
+        pos = entity.get_component(Position)
+        hp = entity.get_component(Health).current if entity.has_component(Health) else None
+        entities.append((str(entity.id), pos.x, pos.y, hp))
+    return (
+        tuple(sorted(entities)),
+        len(list(world.query().with_all([Treasure]).execute_ids())),
+        tuple(sorted(outcome.kills.items())),
+        tuple(sorted(outcome.treasure.items())),
+        len(outcome.deaths),
+    )
+
+
 async def play[DriverT: Driver](
     driver: DriverT,
     dungeon: DungeonMap,
@@ -178,6 +195,8 @@ async def play[DriverT: Driver](
     episodes: int = 1,
     loop: bool = False,
     sticky: dict | None = None,
+    bridge: SceneBridge | None = None,
+    stalemate_ticks: int = DEFAULT_STALEMATE_TICKS,
     on_tick: Callable[[DriverT, "SceneBridge | None"], Awaitable[None]] | None = None,
 ) -> None:
     """Stream ``driver``'s episodes to the viewer, snapshotting a relic + outcomes after each.
@@ -188,16 +207,18 @@ async def play[DriverT: Driver](
     """
     await driver.begin_episode()
 
-    bridge: SceneBridge | None = None
     if viewer:
-        bridge = SceneBridge(
-            dungeon, driver.world, driver.outcome, driver.clock, host=host, port=port
-        )
-        await bridge.start()
-        print(f"Viewer bridge live at ws://{host}:{port}")
-        if wait_for_client:
-            print("Waiting for a viewer to connect... (open the Vite app)")
-            await bridge.wait_for_client()
+        if bridge is None:
+            bridge = SceneBridge(
+                dungeon, driver.world, driver.outcome, driver.clock, host=host, port=port
+            )
+            await bridge.start()
+            print(f"Viewer bridge live at ws://{host}:{port}")
+            if wait_for_client:
+                print("Waiting for a viewer to connect... (open the Vite app)")
+                await bridge.wait_for_client()
+        else:
+            bridge.retarget(driver.world, driver.outcome)
         if sticky is not None:
             await bridge.push_sticky(sticky)
 
@@ -214,9 +235,20 @@ async def play[DriverT: Driver](
             await bridge.broadcast()
 
         done = False
+        stagnant_ticks = 0
+        last_signature = _progress_signature(driver.world, driver.outcome)
         while not done:
             done = await driver.step()
             driver.clock.tick += 1
+            signature = _progress_signature(driver.world, driver.outcome)
+            if signature == last_signature:
+                stagnant_ticks += 1
+            else:
+                stagnant_ticks = 0
+                last_signature = signature
+            if not done and stalemate_ticks > 0 and stagnant_ticks >= stalemate_ticks:
+                print(f"episode {episode}: stalemate after {stagnant_ticks} unchanged ticks.")
+                done = True
             if bridge is not None:
                 await bridge.broadcast()
             if on_tick is not None:

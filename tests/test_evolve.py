@@ -85,3 +85,25 @@ def test_multimodal_stack_evolves_vision_and_memory_lenses(tmp_path) -> None:
     # The ablation sweep ran (return per layer stack).
     assert result.ablation
     assert "all" in result.ablation
+
+
+def test_evolution_observer_streams_each_generation(tmp_path) -> None:
+    seen = []
+
+    result = evolve(
+        generations=2,
+        pop_size=2,
+        layers=("text", "heatmap"),
+        max_steps=10,
+        dim=32,
+        updates=1,
+        episodes_per_update=1,
+        seed=2,
+        relics_dir=str(tmp_path),
+        log=False,
+        on_generation=lambda stat, tmap: seen.append((stat.generation, stat, tmap)),
+    )
+
+    assert [generation for generation, _, _ in seen] == [0, 1]
+    assert [stat for _, stat, _ in seen] == result.stats
+    assert all(tmap is not None for _, _, tmap in seen)

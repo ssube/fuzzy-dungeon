@@ -16,7 +16,7 @@ mass into the shared traversal map (the stigmergy memory lens).
 from collections.abc import Sequence
 from typing import Any
 
-from dungeon.components import Goal, Position
+from dungeon.components import Dead, Goal, Hero, Monster, Position, Treasure
 from dungeon.conveyor.lens import Lens
 from dungeon.evolve import goals as goal_rules
 from dungeon.evolve.channels import Observation, StackSpec, stack_spec
@@ -53,6 +53,8 @@ class TrustArena:
         hp_coef: float = 0.5,
         death_penalty: float = -1.0,
         clear_bonus: float = 2.0,
+        terminate_on_goal: bool = True,
+        terminate_on_max_steps: bool = True,
     ) -> None:
         self.dungeon = dungeon
         self.lenses = list(lenses)
@@ -67,6 +69,8 @@ class TrustArena:
         self.hp_coef = hp_coef
         self.death_penalty = death_penalty
         self.clear_bonus = clear_bonus
+        self.terminate_on_goal = terminate_on_goal
+        self.terminate_on_max_steps = terminate_on_max_steps
 
         self.world: World
         self.hero_id: EntityId
@@ -111,6 +115,9 @@ class TrustArena:
         done = False
         alive = hero_alive(self.world, self.hero_id)
 
+        satisfied = self._satisfied(alive)
+        game_done = self._game_done()
+
         if not alive:
             reward += self.death_penalty
             done = True
@@ -122,14 +129,23 @@ class TrustArena:
                 reward += self.approach_reward * (prev_dist - new_dist)
             hp_delta = hero_hp(self.world, self.hero_id) - prev_hp
             reward += self.hp_coef * hp_delta / self._hero_max_hp
-            if self._satisfied(alive):
+            if satisfied:
                 reward += self.clear_bonus
+            if self.terminate_on_goal and satisfied:
                 done = True
 
-        if self.steps >= self.max_steps:
+        if game_done:
             done = True
 
-        info = {"steps": self.steps, "satisfied": self._satisfied(alive), "alive": alive}
+        if self.terminate_on_max_steps and self.steps >= self.max_steps:
+            done = True
+
+        info = {
+            "steps": self.steps,
+            "satisfied": satisfied,
+            "game_done": game_done,
+            "alive": alive,
+        }
         obs = Observation() if done else await self._obs()
         return obs, reward, done, info
 
@@ -155,6 +171,17 @@ class TrustArena:
             steps=self.steps,
             alive=alive,
         )
+
+    def _game_done(self) -> bool:
+        a_hero = next(self.world.query().with_all([Hero]).with_none([Dead]).execute_ids(), None)
+        a_monster = next(
+            self.world.query().with_all([Monster]).with_none([Dead]).execute_ids(), None
+        )
+        if a_hero is None or a_monster is None:
+            return True
+        if self._initial_treasure > 0:
+            return next(self.world.query().with_all([Treasure]).execute_ids(), None) is None
+        return False
 
     def _goal_progress_reward(self, prev_kills: int, prev_collected: int) -> float:
         if self.goal.kind == goal_rules.KILL:

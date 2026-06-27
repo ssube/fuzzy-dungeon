@@ -11,10 +11,11 @@ not targeted.
 
 import json
 import random
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dungeon.components import Goal
+from dungeon.components import Goal, TraversalMap
 from dungeon.conveyor.lens import Lens
 from dungeon.conveyor.llm import CachingAdapter, FakeAdapter, OllamaAdapter, OpenRouterAdapter
 from dungeon.conveyor.llm.base import LLMAdapter
@@ -93,6 +94,7 @@ def evolve(
     seed: int = 0,
     relics_dir: str | Path = "relics",
     log: bool = False,
+    on_generation: Callable[[GenerationStats, TraversalMap | None], None] | None = None,
 ) -> EvolveResult:
     rng = random.Random(seed)
     dungeon = dungeon or simple_arena()
@@ -149,23 +151,25 @@ def evolve(
         pop.snapshot(f"gen_{gen}", str(relics_dir))
         (Path(relics_dir) / f"gen_{gen}.prose.json").write_text(json.dumps(adapter.dump()))
 
-        result.stats.append(
-            GenerationStats(
-                generation=gen,
-                fitness=fitness,
-                conveyor_names=[str(c) for c in pop.conveyor_ids],
-                returns=returns,
-                channel_trust=channel_trust,
-                transfer=transfer,
-                seeds=seeds,
-            )
+        stat = GenerationStats(
+            generation=gen,
+            fitness=fitness,
+            conveyor_names=[str(c) for c in pop.conveyor_ids],
+            returns=returns,
+            channel_trust=channel_trust,
+            transfer=transfer,
+            seeds=seeds,
         )
+        result.stats.append(stat)
 
         if log:
             best = max(range(len(fitness)), key=lambda j: fitness[j]) if fitness else -1
             fj = " ".join(f"{f:+.2f}" for f in fitness)
             rs = " ".join(f"{n}={r:+.2f}" for n, r in returns.items())
             print(f"gen {gen}: F_j=[{fj}]  best=#{best}  R[{rs}]  swap-transfer={transfer:+.2f}")
+
+        if on_generation is not None:
+            on_generation(stat, pop.traversal())
 
         if gen < generations - 1:
             pop.select_and_mutate(fitness, rng)

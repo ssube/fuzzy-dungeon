@@ -52,4 +52,21 @@ export interface TrustFrame {
   channels: TrustChannel[];
 }
 
-export type Frame = InitFrame | StateFrame | HeatmapFrame | TrustFrame;
+export interface EvolutionFitness {
+  id: string;
+  score: number;
+  rank: number;
+}
+
+export interface EvolutionFrame {
+  type: "evolution";
+  generation: number;
+  generations: number;
+  phase: "generation-complete" | "showcase" | string;
+  fitness: EvolutionFitness[];
+  returns: Record<string, number>;
+  best: EvolutionFitness | null;
+  transfer: number;
+}
+
+export type Frame = InitFrame | StateFrame | HeatmapFrame | TrustFrame | EvolutionFrame;

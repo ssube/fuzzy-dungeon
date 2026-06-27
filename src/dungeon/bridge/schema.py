@@ -90,6 +90,44 @@ def build_trust_frame(goal: str, channels: list[tuple[str, float]]) -> dict[str,
     }
 
 
+def build_evolution_frame(
+    *,
+    generation: int,
+    generations: int,
+    phase: str,
+    conveyor_names: list[str],
+    fitness: list[float],
+    returns: dict[str, float],
+    transfer: float,
+) -> dict[str, Any]:
+    """Generation-level evolution telemetry for the viewer HUD.
+
+    Fitness stays in canonical conveyor order, but each row also carries its rank so the viewer can
+    render both stable identity and selection pressure without reimplementing sorting policy.
+    """
+    order = sorted(range(len(fitness)), key=lambda j: fitness[j], reverse=True)
+    ranks = {j: rank + 1 for rank, j in enumerate(order)}
+    best = order[0] if order else None
+    rows = [
+        {
+            "id": conveyor_names[j] if j < len(conveyor_names) else str(j),
+            "score": score,
+            "rank": ranks[j],
+        }
+        for j, score in enumerate(fitness)
+    ]
+    return {
+        "type": "evolution",
+        "generation": generation,
+        "generations": generations,
+        "phase": phase,
+        "fitness": rows,
+        "returns": returns,
+        "best": rows[best] if best is not None else None,
+        "transfer": transfer,
+    }
+
+
 def build_heatmap_frame(tmap: TraversalMap) -> dict[str, Any]:
     """A low-res traversal-heatmap overlay: per-cell intensity normalized to ``[0, 1]``.
 
