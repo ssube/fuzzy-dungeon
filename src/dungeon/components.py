@@ -94,6 +94,45 @@ class Dead(Component):
 
 
 @dataclass(frozen=True)
+class Goal(Component):
+    """A goal is its own entity (spec: alignment is the shape of the want-graph).
+
+    Heroes point a :class:`dungeon.edges.Wants` edge at a shared goal entity; two heroes
+    wanting the same goal are aligned because it is literally the same node. A goal carries a
+    *checkable satisfaction condition*, not an abstract reward knob — ``kind`` selects the
+    predicate (``"kill"`` / ``"loot"`` / ``"survive"``) and ``target`` is the threshold,
+    evaluated by a query over the world/outcome ledgers (e.g. kills recorded for this hero).
+    ``name`` is the human label (``"slayer"`` / ``"looter"`` / ``"survivor"``)."""
+
+    name: str
+    kind: str
+    target: int
+
+
+@dataclass(frozen=True)
+class ConveyorGene(Component):
+    """The genome of a conveyor entity — its projection/bandwidth allocation.
+
+    Presence of this component marks an entity as a conveyor (kind-by-component). The genome
+    is *what to emphasize within a fixed token cap*, not an honesty knob: ``emphasis`` is the
+    per-kind priority ``(monster, treasure, hero)`` used to choose which nearby entities spend
+    the budget; ``radius``/``max_entities`` are the bandwidth (relevance/count) allocation.
+    A conveyor that serves heterogeneous goals well is one whose allocation is balanced."""
+
+    emphasis: tuple[float, float, float]
+    radius: int
+    max_entities: int
+
+
+@dataclass(frozen=True)
+class CohortReturn(Component):
+    """The achieved return ``R_i`` of a hero-delegate cohort, parked on the delegate so the
+    conveyor fitness ``F_j = Σ_i w_ij·R_i`` is fully recoverable from a generation snapshot."""
+
+    value: float
+
+
+@dataclass(frozen=True)
 class Intent(Component):
     """Transient per-tick action chosen by an agent's controller.
 

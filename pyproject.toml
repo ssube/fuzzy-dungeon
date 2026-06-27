@@ -17,6 +17,7 @@ dependencies = [
 [project.scripts]
 dungeon = "dungeon.cli:main"
 dungeon-train = "dungeon.rl.cli:main"
+dungeon-evolve = "dungeon.evolve.cli:main"
 
 [project.optional-dependencies]
 # RL stack (Phase 1). Kept out of the base deps so the sim/viewer/Docker image stay

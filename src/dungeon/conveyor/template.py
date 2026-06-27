@@ -14,6 +14,7 @@ bag-of-tokens compression. Compass: +x = east, -x = west, +y = south, -y = north
 """
 
 from dungeon.components import Health, Hero, Monster, Position, Treasure
+from dungeon.spatial import nearby
 from relics import EntityId, World
 
 # The single Phase 1 goal, stated in prose for spec faithfulness (no trust, one goal).
@@ -90,17 +91,9 @@ class TemplateProseConveyor:
         if observer.has_component(Health):
             lines.append(f"self health {_bucket_health(observer.get_component(Health))}")
 
-        nearby: list[tuple[int, EntityId]] = []
-        for entity in world.query().with_all([Position]).execute_entities():
-            if entity.id == observer_id:
-                continue
-            pos = entity.get_component(Position)
-            dist = abs(pos.x - opos.x) + abs(pos.y - opos.y)
-            if dist <= self.radius:
-                nearby.append((dist, entity.id))
-
-        nearby.sort(key=lambda pair: (pair[0], str(pair[1])))
-        for dist, eid in nearby[: self.max_entities]:
+        in_range = nearby(world, observer_id, self.radius)
+        in_range.sort(key=lambda pair: (pair[0], str(pair[1])))
+        for dist, eid in in_range[: self.max_entities]:
             pos = world.get_entity(eid).get_component(Position)
             parts = [_kind(world, eid)]
             if dist <= 1:

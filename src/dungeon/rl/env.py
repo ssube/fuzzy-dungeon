@@ -9,8 +9,12 @@ Stepping reuses the real tick pipeline so deaths are handled by the existing dea
 observer. A small :class:`RLOverrideSystem` slots between the scripted AI and
 movement (``AFTER`` AI, ``BEFORE`` movement) and overwrites just the learning
 hero's intent with the chosen action.
+
+The arena-construction and world-query helpers below are shared with the Phase 2
+trust arena (:mod:`dungeon.evolve.env`); :class:`DungeonEnv` is the Phase 1 caller.
 """
 
+from dataclasses import dataclass
 from typing import Any
 
 from relics.query import QueryBuilder
@@ -20,6 +24,7 @@ from dungeon.components import AgentTag, Dead, Health, Hero, Intent, Monster, Po
 from dungeon.conveyor.template import TemplateProseConveyor
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
+from dungeon.spatial import attach_position_index
 from dungeon.systems import CombatSystem, MovementSystem, ScriptedAISystem
 from dungeon.util import replace_component
 from dungeon.worldmap import DungeonMap, build_grid, populate_world
@@ -60,6 +65,79 @@ class RLOverrideSystem(System):
             if entity.id == self.hero_id:
                 replace_component(entity, ACTIONS[self.pending_action])
                 return
+
+
+# --- shared arena machinery (used by DungeonEnv and the Phase 2 trust arena) ----------
+
+
+@dataclass
+class ArenaHandle:
+    """Everything a stepping loop needs after building a fresh arena world."""
+
+    world: World
+    outcome: OutcomeLog
+    override: RLOverrideSystem
+    hero_id: EntityId
+    hero_key: str
+    hero_max_hp: int
+
+
+def build_arena(dungeon: DungeonMap) -> ArenaHandle:
+    """Build a fresh world with the real tick pipeline and the policy override slotted in."""
+
+    world = World()
+    populate_world(world, dungeon)
+    attach_position_index(world, dungeon.width, dungeon.height)
+    grid = build_grid(dungeon)
+
+    outcome = OutcomeLog()
+    override = RLOverrideSystem()
+    world.register_system(ScriptedAISystem(grid))
+    world.register_system(override)
+    world.register_system(MovementSystem(grid, outcome))
+    world.register_system(CombatSystem(outcome))
+    world.observe(make_death_observer(outcome, Clock()))
+
+    hero = next(world.query().with_all([Hero]).execute_entities())
+    override.hero_id = hero.id
+    return ArenaHandle(
+        world=world,
+        outcome=outcome,
+        override=override,
+        hero_id=hero.id,
+        hero_key=str(hero.id),
+        hero_max_hp=hero.get_component(Health).maximum,
+    )
+
+
+def hero_alive(world: World, hero_id: EntityId) -> bool:
+    return hero_id in world.query().with_all([Hero]).with_none([Dead]).execute_ids()
+
+
+def hero_entity(world: World, hero_id: EntityId) -> Entity | None:
+    return world.get_entity(hero_id) if hero_alive(world, hero_id) else None
+
+
+def hero_hp(world: World, hero_id: EntityId) -> int:
+    hero = hero_entity(world, hero_id)
+    return hero.get_component(Health).current if hero is not None else 0
+
+
+def monster_cells(world: World) -> list[tuple[int, int]]:
+    living = world.query().with_all([Monster]).with_none([Dead]).execute_entities()
+    return [(p.x, p.y) for e in living for p in [e.get_component(Position)]]
+
+
+def treasure_cells(world: World) -> list[tuple[int, int]]:
+    chests = world.query().with_all([Treasure, Position]).execute_entities()
+    return [(p.x, p.y) for e in chests for p in [e.get_component(Position)]]
+
+
+def nearest_dist(origin: Position, cells: list[tuple[int, int]]) -> int | None:
+    """Manhattan distance to the nearest cell; ``0`` if none remain, ``None`` if no origin."""
+    if not cells:
+        return 0
+    return min(abs(cx - origin.x) + abs(cy - origin.y) for cx, cy in cells)
 
 
 def simple_arena() -> DungeonMap:
@@ -120,27 +198,13 @@ class DungeonEnv:
     # --- lifecycle ---------------------------------------------------------
 
     def reset(self) -> str:
-        world = World()
-        populate_world(world, self.dungeon)
-        grid = build_grid(self.dungeon)
-
-        outcome = OutcomeLog()
-        override = RLOverrideSystem()
-        world.register_system(ScriptedAISystem(grid))
-        world.register_system(override)
-        world.register_system(MovementSystem(grid, outcome))
-        world.register_system(CombatSystem(outcome))
-        world.observe(make_death_observer(outcome, Clock()))
-
-        hero = next(world.query().with_all([Hero]).execute_entities())
-
-        self.world = world
-        self.outcome = outcome
-        self._override = override
-        self.hero_id = hero.id
-        self._hero_key = str(hero.id)
-        self._hero_max_hp = hero.get_component(Health).maximum
-        self._override.hero_id = hero.id
+        arena = build_arena(self.dungeon)
+        self.world = arena.world
+        self.outcome = arena.outcome
+        self._override = arena.override
+        self.hero_id = arena.hero_id
+        self._hero_key = arena.hero_key
+        self._hero_max_hp = arena.hero_max_hp
         self.steps = 0
         return self._obs()
 
@@ -186,35 +250,23 @@ class DungeonEnv:
         return self.conveyor.render(self.world, self.hero_id)
 
     def _hero_alive(self) -> bool:
-        return self.hero_id in self.world.query().with_all([Hero]).with_none([Dead]).execute_ids()
+        return hero_alive(self.world, self.hero_id)
 
     def _hero_entity(self) -> Entity | None:
-        return self.world.get_entity(self.hero_id) if self._hero_alive() else None
+        return hero_entity(self.world, self.hero_id)
 
     def _hero_hp(self) -> int:
-        hero = self._hero_entity()
-        return hero.get_component(Health).current if hero is not None else 0
+        return hero_hp(self.world, self.hero_id)
 
     def _objectives(self) -> list[tuple[int, int]]:
         # Objectives = living monsters (Monster ∩ not-Dead) plus every remaining chest.
-        living_monsters = (
-            self.world.query().with_all([Monster]).with_none([Dead]).execute_entities()
-        )
-        cells = [(p.x, p.y) for e in living_monsters for p in [e.get_component(Position)]]
-        for chest in self.world.query().with_all([Treasure, Position]).execute_entities():
-            pos = chest.get_component(Position)
-            cells.append((pos.x, pos.y))
-        return cells
+        return monster_cells(self.world) + treasure_cells(self.world)
 
     def _nearest_objective_dist(self) -> int | None:
         hero = self._hero_entity()
         if hero is None:
             return None
-        hp = hero.get_component(Position)
-        objectives = self._objectives()
-        if not objectives:
-            return 0
-        return min(abs(ox - hp.x) + abs(oy - hp.y) for ox, oy in objectives)
+        return nearest_dist(hero.get_component(Position), self._objectives())
 
     def _cleared(self) -> bool:
         return not self._objectives()
