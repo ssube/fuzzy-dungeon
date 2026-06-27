@@ -1,16 +1,17 @@
-"""Resolve melee combat by post-move adjacency.
+"""Resolve melee combat by post-move adjacency, gated on the attacker's intent.
 
-Damage is computed against a single snapshot of positions and healths, then applied
-together, so the outcome doesn't depend on the order agents are processed. An agent
-that drops to zero health gets a ``Dead`` marker; the death observer logs it and
-removes the entity at end of tick.
+An agent only strikes when it *chose* to — ``Intent(attack=True)`` — never on its behalf; this
+keeps combat as autonomous as looting. (An agent can still be a *victim* regardless of its own
+intent.) Damage is computed against a single snapshot of positions and healths, then applied
+together, so the outcome doesn't depend on the order agents are processed. An agent that drops to
+zero health gets a ``Dead`` marker; the death observer logs it and removes it at end of tick.
 """
 
 from dataclasses import replace
 
 from relics.query import QueryBuilder
 
-from dungeon.components import Attack, Dead, Health, Position, Team
+from dungeon.components import Attack, Dead, Health, Intent, Position, Team
 from dungeon.grid import Cell
 from dungeon.outcomes import OutcomeLog
 from dungeon.systems.movement import MovementSystem
@@ -44,6 +45,8 @@ class CombatSystem(System):
         victims: dict[str, Entity] = {}
 
         for attacker in entities:
+            if not (attacker.has_component(Intent) and attacker.get_component(Intent).attack):
+                continue  # only an agent that chose to attack strikes
             target = self._adjacent_enemy(attacker, by_cell)
             if target is None:
                 continue

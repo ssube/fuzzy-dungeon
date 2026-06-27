@@ -56,34 +56,44 @@ class ScriptedAISystem(System):
 
     def _hero_goal(
         self, hero: Entity, monsters: list[Entity], treasure: list[Entity]
-    ) -> Cell | None:
+    ) -> tuple[Cell, bool] | None:
+        """Nearest monster (combat) first, else nearest chest (loot). The flag is ``True`` for a
+        combat target — loot targets must be *stepped onto*, not held-and-attacked."""
         origin = _cell(hero)
         target = _nearest(origin, monsters)
-        if target is None:
-            target = _nearest(origin, treasure)
-        return _cell(target) if target is not None else None
+        if target is not None:
+            return _cell(target), True
+        target = _nearest(origin, treasure)
+        if target is not None:
+            return _cell(target), False
+        return None
 
-    def _monster_goal(self, monster: Entity, heroes: list[Entity]) -> Cell | None:
+    def _monster_goal(self, monster: Entity, heroes: list[Entity]) -> tuple[Cell, bool] | None:
         origin = _cell(monster)
         target = _nearest(origin, heroes)
         if target is None or _manhattan(origin, _cell(target)) > MONSTER_AGGRO_RADIUS:
             return None
-        return _cell(target)
+        return _cell(target), True
 
-    def _set_intent(self, agent: Entity, goal: Cell | None, occupied: set[Cell]) -> None:
+    def _set_intent(
+        self, agent: Entity, goal: tuple[Cell, bool] | None, occupied: set[Cell]
+    ) -> None:
         origin = _cell(agent)
         if goal is None:
             intent = Intent()
-        elif _manhattan(origin, goal) <= 1:
-            # Adjacent (or on top of) the target: hold position; combat resolves the strike.
-            intent = Intent(attack=True)
         else:
-            blocked = occupied - {origin}
-            step = self.grid.next_step(origin, goal, blocked)
-            if step is None:
-                intent = Intent()
+            cell, combat = goal
+            if _manhattan(origin, cell) <= 1:
+                # Adjacent to the target: hold position and act — strike if it's an enemy,
+                # loot if it's a chest. Both resolve by adjacency (see Combat/Movement).
+                intent = Intent(attack=True) if combat else Intent(loot=True)
             else:
-                intent = Intent(dx=step[0] - origin[0], dy=step[1] - origin[1])
+                blocked = occupied - {origin}
+                step = self.grid.next_step(origin, cell, blocked)
+                if step is None:
+                    intent = Intent()
+                else:
+                    intent = Intent(dx=step[0] - origin[0], dy=step[1] - origin[1])
 
         if agent.has_component(Intent):
             replace_component(agent, intent)

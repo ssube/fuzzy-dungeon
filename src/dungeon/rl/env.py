@@ -25,7 +25,7 @@ from dungeon.conveyor.template import TemplateProseConveyor
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
 from dungeon.spatial import attach_position_index
-from dungeon.systems import CombatSystem, MovementSystem, ScriptedAISystem
+from dungeon.systems import CombatSystem, LootSystem, MovementSystem, ScriptedAISystem
 from dungeon.util import replace_component
 from dungeon.worldmap import DungeonMap, build_grid, populate_world
 from relics import Entity, EntityId, RunOrder, System, World
@@ -41,8 +41,9 @@ ACTIONS: tuple[Intent, ...] = (
     Intent(dx=1),  # east
     Intent(dx=-1),  # west
     Intent(attack=True),  # attack / hold
+    Intent(loot=True),  # loot a nearby chest / hold
 )
-ACTION_NAMES: tuple[str, ...] = ("wait", "north", "south", "east", "west", "attack")
+ACTION_NAMES: tuple[str, ...] = ("wait", "north", "south", "east", "west", "attack", "loot")
 N_ACTIONS = len(ACTIONS)
 
 
@@ -94,8 +95,9 @@ def build_arena(dungeon: DungeonMap) -> ArenaHandle:
     override = RLOverrideSystem()
     world.register_system(ScriptedAISystem(grid))
     world.register_system(override)
-    world.register_system(MovementSystem(grid, outcome))
+    world.register_system(MovementSystem(grid))
     world.register_system(CombatSystem(outcome))
+    world.register_system(LootSystem(outcome))
     world.observe(make_death_observer(outcome, Clock()))
 
     hero = next(world.query().with_all([Hero]).execute_entities())

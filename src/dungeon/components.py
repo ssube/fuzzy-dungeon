@@ -188,12 +188,15 @@ class TraversalMap(Component):
 
 @dataclass(frozen=True)
 class Intent(Component):
-    """Transient per-tick action chosen by an agent's controller.
+    """Transient per-tick action *chosen by an agent's controller*.
 
-    Written by the AI system, consumed by movement/combat. ``dx``/``dy`` is the
-    desired step (one of -1/0/1 each); ``attack`` requests a melee strike.
+    Written by a controller (scripted AI or RL policy), consumed by the gameplay systems.
+    ``dx``/``dy`` is the desired step (one of -1/0/1 each); ``attack`` requests a melee strike;
+    ``loot`` requests collecting a chest. The agent decides — looting only happens when the agent
+    chooses ``loot``, never on its behalf.
     """
 
     dx: int = 0
     dy: int = 0
     attack: bool = False
+    loot: bool = False

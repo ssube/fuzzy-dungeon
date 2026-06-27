@@ -1,22 +1,20 @@
-"""Apply movement intents to the grid, and pick up treasure heroes step onto."""
+"""Apply movement intents to the grid. Combat and looting are separate, ordered systems."""
 
 from dataclasses import replace
 
 from relics.query import QueryBuilder
 
-from dungeon.components import AgentTag, Dead, Intent, Position, Team, Treasure
+from dungeon.components import AgentTag, Dead, Intent, Position
 from dungeon.grid import Cell, Grid
-from dungeon.outcomes import OutcomeLog
 from dungeon.systems.ai import ScriptedAISystem
 from dungeon.util import replace_component
 from relics import Entity, System
 
 
 class MovementSystem(System):
-    def __init__(self, grid: Grid, outcome: OutcomeLog) -> None:
+    def __init__(self, grid: Grid) -> None:
         super().__init__()
         self.grid = grid
-        self.outcome = outcome
 
     def deps(self) -> dict:
         from relics import RunOrder
@@ -41,7 +39,8 @@ class MovementSystem(System):
 
         for agent in sorted(entities, key=_cell_key):
             intent = agent.get_component(Intent)
-            if intent.attack or (intent.dx == 0 and intent.dy == 0):
+            # attack/loot hold position to act on an adjacent target; a zero step is a no-op.
+            if intent.attack or intent.loot or (intent.dx == 0 and intent.dy == 0):
                 continue
             pos = agent.get_component(Position)
             here: Cell = (pos.x, pos.y)
@@ -51,13 +50,3 @@ class MovementSystem(System):
             occupied.discard(here)
             occupied.add(target)
             replace_component(agent, replace(pos, x=target[0], y=target[1]))
-            self._maybe_loot(agent, target)
-
-    def _maybe_loot(self, agent: Entity, cell: Cell) -> None:
-        if agent.get_component(Team).team_id != "heroes":
-            return
-        for chest in list(self.world.query().with_all([Treasure, Position]).execute_entities()):
-            cpos = chest.get_component(Position)
-            if (cpos.x, cpos.y) == cell:
-                self.outcome.record_treasure(str(agent.id), chest.get_component(Treasure).value)
-                self.world.remove(chest)

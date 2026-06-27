@@ -12,7 +12,7 @@ from dungeon.clock import Clock
 from dungeon.components import Dead, Hero, Monster, Treasure
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
-from dungeon.systems import CombatSystem, MovementSystem, ScriptedAISystem
+from dungeon.systems import CombatSystem, LootSystem, MovementSystem, ScriptedAISystem
 from dungeon.worldmap import build_grid, load_map_file, populate_world
 from relics import World, save_relic
 
@@ -71,8 +71,9 @@ async def run_simulation(
     outcome = OutcomeLog()
     clock = Clock()
     world.register_system(ScriptedAISystem(grid))
-    world.register_system(MovementSystem(grid, outcome))
+    world.register_system(MovementSystem(grid))
     world.register_system(CombatSystem(outcome))
+    world.register_system(LootSystem(outcome))
     world.observe(make_death_observer(outcome, clock))
 
     bridge: SceneBridge | None = None
