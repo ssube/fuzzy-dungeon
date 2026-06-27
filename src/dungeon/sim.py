@@ -9,7 +9,7 @@ from pathlib import Path
 
 from dungeon.bridge import SceneBridge
 from dungeon.clock import Clock
-from dungeon.components import Dead, Hero, Monster
+from dungeon.components import Dead, Hero, Monster, Treasure
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
 from dungeon.systems import CombatSystem, MovementSystem, ScriptedAISystem
@@ -19,15 +19,23 @@ from relics import World, save_relic
 TICK_DELTA = 0.1
 
 
-def _cleared(world: World) -> bool:
-    """The run ends when either side is wiped out.
+def _cleared(world: World, *, looting: bool) -> bool:
+    """The run ends when a side is wiped out *or* the looters' job is done.
 
-    "Living heroes" is the intersection of the ``Hero`` and (not-)``Dead`` component
-    indexes — ``with_all([Hero]).with_none([Dead])`` resolves to that set operation.
+    Three terminal conditions, each a component-index set operation:
+    - heroes wiped out (no ``Hero`` & not-``Dead``),
+    - monsters wiped out (no ``Monster`` & not-``Dead``), or
+    - all treasure looted — looted chests are ``world.remove``d, so "no ``Treasure``
+      entities remain" is the looters' win condition. Only checked when the map
+      *started* with treasure (``looting``), so a treasureless map doesn't end at tick 0.
     """
     a_hero = next(world.query().with_all([Hero]).with_none([Dead]).execute_ids(), None)
     a_monster = next(world.query().with_all([Monster]).with_none([Dead]).execute_ids(), None)
-    return a_hero is None or a_monster is None
+    if a_hero is None or a_monster is None:
+        return True
+    if looting:
+        return next(world.query().with_all([Treasure]).execute_ids(), None) is None
+    return False
 
 
 def _print_summary(outcome: OutcomeLog, world: World, tick: int) -> None:
@@ -76,6 +84,7 @@ async def run_simulation(
             print("Waiting for a viewer to connect... (open the Vite app)")
             await bridge.wait_for_client()
 
+    looting = next(world.query().with_all([Treasure]).execute_ids(), None) is not None
     delay = 1.0 / tick_hz if tick_hz > 0 else 0.0
     tick = 0
     for tick in range(max_ticks):
@@ -83,7 +92,7 @@ async def run_simulation(
         world.tick(TICK_DELTA)
         if bridge is not None:
             await bridge.broadcast()
-        if _cleared(world):
+        if _cleared(world, looting=looting):
             break
         if delay:
             await asyncio.sleep(delay)
