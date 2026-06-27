@@ -1,17 +1,11 @@
-"""Procedural dungeon generator → committed JSON map.
+"""Procedural dungeon generator → JSON map.
 
-Seeded rooms-and-corridors generator. Run once per run/stage to author the fixed
-map the simulation then consumes unchanged::
-
-    uv run python -m dungeon.generate_map --seed 1337 --out maps/dungeon.json
-
-The output is human-readable (tiles as row strings) and deterministic for a seed.
+Seeded rooms-and-corridors generator. The ``dungeon generate`` subcommand authors a map with
+:func:`generate`, writes it, then runs it through the scripted demo. The output is human-readable
+(tiles as row strings) and deterministic for a seed.
 """
 
-import argparse
-import json
 import random
-from pathlib import Path
 
 WALL = "#"
 FLOOR = "."
@@ -166,35 +160,3 @@ def _place_spawns(
             doors.append({"x": cell[0], "y": cell[1], "locked": True})
 
     return {"heroes": heroes, "monsters": monsters, "treasure": treasure, "doors": doors}
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate a fixed dungeon map as JSON.")
-    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    parser.add_argument("--width", type=int, default=DEFAULT_WIDTH)
-    parser.add_argument("--height", type=int, default=DEFAULT_HEIGHT)
-    parser.add_argument("--heroes", type=int, default=DEFAULT_HEROES)
-    parser.add_argument("--monsters", type=int, default=DEFAULT_MONSTERS)
-    parser.add_argument("--treasure", type=int, default=DEFAULT_TREASURE)
-    parser.add_argument("--out", type=Path, default=Path("maps/dungeon.json"))
-    args = parser.parse_args()
-
-    dungeon = generate(
-        args.seed,
-        args.width,
-        args.height,
-        n_heroes=args.heroes,
-        n_monsters=args.monsters,
-        n_treasure=args.treasure,
-    )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(dungeon, indent=2))
-    n = dungeon["spawns"]
-    print(
-        f"Wrote {args.out} ({args.width}x{args.height}, seed {args.seed}): "
-        f"{len(n['heroes'])} heroes, {len(n['monsters'])} monsters, {len(n['treasure'])} treasure"
-    )
-
-
-if __name__ == "__main__":
-    main()

@@ -1,4 +1,4 @@
-"""Terminal conditions for the sim loop (``sim._cleared``)."""
+"""Terminal conditions for the scripted sim loop (``sim._cleared``)."""
 
 from dungeon.components import Dead
 from dungeon.sim import _cleared

@@ -14,6 +14,8 @@ import random
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dungeon.components import Goal
+from dungeon.conveyor.lens import Lens
 from dungeon.conveyor.llm import CachingAdapter, FakeAdapter, OllamaAdapter, OpenRouterAdapter
 from dungeon.conveyor.llm.base import LLMAdapter
 from dungeon.evolve.env import TrustArena
@@ -22,6 +24,7 @@ from dungeon.evolve.inner import rollout, train_cohort
 from dungeon.evolve.metrics import ablation_sweep, cross_goal_transfer
 from dungeon.evolve.population import DEFAULT_LAYERS, Population
 from dungeon.rl.env import simple_arena
+from dungeon.rl.trust_policy import MultiModalTrustPolicy
 from dungeon.worldmap import DungeonMap
 
 
@@ -41,6 +44,12 @@ class EvolveResult:
     population: Population
     stats: list[GenerationStats] = field(default_factory=list)
     ablation: dict[str, float] = field(default_factory=dict)
+    # The final generation's trained heroes, kept so a caller can showcase the best one live.
+    policies: dict[str, MultiModalTrustPolicy] = field(default_factory=dict)
+    lenses: list[Lens] = field(default_factory=list)
+    goals: list[Goal] = field(default_factory=list)
+    dim: int = 0
+    max_steps: int = 0
 
 
 def make_adapter(backend: str) -> CachingAdapter:
@@ -111,7 +120,7 @@ def evolve(
         returns: dict[str, float] = {}
         channel_trust: dict[str, dict[str, float]] = {}
         seeds: dict[str, int] = {}
-        policies = {}
+        policies: dict[str, MultiModalTrustPolicy] = {}
 
         for i, goal in enumerate(goals):
             cohort_seed = seed + gen * 100 + i
@@ -160,6 +169,14 @@ def evolve(
 
         if gen < generations - 1:
             pop.select_and_mutate(fitness, rng)
+        else:
+            # Keep the last generation's trained heroes + the lenses they trained on, so the
+            # caller can rebuild a TrustArena and showcase the best hero in the viewer.
+            result.policies = policies
+            result.lenses = lenses
+            result.goals = goals
+            result.dim = dim
+            result.max_steps = max_steps
 
     result.ablation = ablation_sweep(
         dungeon,
