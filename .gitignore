@@ -1,0 +1,21 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Node / viewer build
+node_modules/
+viewer/dist/
+# tsc emits compiled .js beside the .ts sources; only the .ts is source
+viewer/src/*.js
+
+# Simulation run artifacts
+outcomes.json
+relics/
+screenshots/

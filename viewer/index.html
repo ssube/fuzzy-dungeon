@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Conveyor Dungeon — Viewer</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { margin: 0; box-sizing: border-box; }
+      html, body, #app { width: 100%; height: 100%; overflow: hidden; }
+      body { background: #0b0d1a; font-family: system-ui, sans-serif; color: #cdd3f0; }
+      #hud {
+        position: absolute; top: 12px; left: 12px; z-index: 10;
+        display: flex; gap: 10px; align-items: center;
+        background: rgba(12, 15, 32, 0.72); padding: 8px 12px; border-radius: 8px;
+        border: 1px solid #2a2f55;
+      }
+      #hud button {
+        background: #1d2350; color: #cdd3f0; border: 1px solid #3a4080;
+        padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+      }
+      #hud button:hover { background: #2a3170; }
+      #status { font-size: 13px; }
+      #status.live { color: #6fe39a; }
+      #status.down { color: #ff7a7a; }
+      #hud label { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+      #hud input[type="number"] { width: 54px; background: #11142e; color: #cdd3f0; border: 1px solid #3a4080; border-radius: 4px; padding: 2px 4px; }
+      #hud input[type="file"] { width: 150px; font-size: 11px; }
+      #hud .sep { color: #3a4080; }
+      #legend {
+        position: absolute; bottom: 12px; left: 12px; z-index: 10; font-size: 12px;
+        background: rgba(12, 15, 32, 0.72); padding: 8px 12px; border-radius: 8px;
+        border: 1px solid #2a2f55; line-height: 1.6;
+      }
+      .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud">
+      <button id="mode">Switch to 2D</button>
+      <span id="status" class="down">connecting…</span>
+      <span id="tick"></span>
+      <span class="sep">|</span>
+      <label>Tileset <input type="file" id="tileset" accept="image/*" /></label>
+      <label>tile px <input type="number" id="tilepx" min="0" placeholder="whole" /></label>
+      <label>floor# <input type="number" id="flooridx" value="0" min="0" /></label>
+      <label>wall# <input type="number" id="wallidx" value="1" min="0" /></label>
+    </div>
+    <div id="legend">
+      <div><span class="swatch" style="background:#4f9dff"></span>hero</div>
+      <div><span class="swatch" style="background:#ff5a5a"></span>monster</div>
+      <div><span class="swatch" style="background:#ffd24a"></span>treasure</div>
+      <div><span class="swatch" style="background:#9b6b3a"></span>door</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
