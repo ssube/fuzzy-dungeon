@@ -1,4 +1,4 @@
-# Conveyor: Goal-Driven Representation Transfer in a Multi-Agent ECS World
+# Fuzzy Dungeon: Goal-Driven Representation Transfer in a Multi-Agent ECS World
 
 *A spec distilled from the Page Kelly / Sean Sube design conversation, written to be built.*
 

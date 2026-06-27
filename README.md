@@ -1,4 +1,4 @@
-# Conveyor Dungeon
+# Fuzzy Dungeon
 
 A multi-agent ECS testbed for **goal-driven representation transfer** (see
 [`dungeon.md`](dungeon.md) for the full design). This repo implements **Phase 0** —

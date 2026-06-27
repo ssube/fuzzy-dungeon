@@ -66,7 +66,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ---
 
-# Project: Conveyor Dungeon
+# Project: Fuzzy Dungeon
 
 A multi-agent ECS testbed for goal-driven representation transfer. The design spec is
 [`dungeon.md`](dungeon.md) — read it before touching the architecture. The repo currently
