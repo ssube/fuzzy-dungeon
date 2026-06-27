@@ -16,10 +16,12 @@ from pathlib import Path
 from typing import Protocol
 
 from dungeon.bridge import SceneBridge
+from dungeon.bridge.schema import build_heatmap_frame
 from dungeon.clock import Clock
-from dungeon.components import Dead, Hero, Monster, Treasure
+from dungeon.components import Dead, Hero, Monster, Position, Treasure
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
+from dungeon.render import heatmap as hm
 from dungeon.systems import CombatSystem, LootSystem, MovementSystem, ScriptedAISystem
 from dungeon.worldmap import DungeonMap, build_grid, populate_world
 from relics import World, save_relic
@@ -114,6 +116,29 @@ async def persist_run(
             save_relic(world, relic_name, str(relics_dir), overwrite=True)
 
     await asyncio.to_thread(_persist)  # keep blocking file IO off the event loop
+
+
+def heatmap_streamer(width: int, height: int, *, every: int = 3):
+    """A per-tick hook that streams a growing traversal heatmap of where the heroes walk.
+
+    Driver-agnostic — it reads hero positions straight from the live world (which every driver
+    exposes), so the overlay is visible in *all* modes, not just the evolved one. State (the
+    accumulating map) is closed over, so each playback gets its own fresh overlay.
+    """
+    tmap = hm.blank(width, height)
+
+    async def on_tick(driver: Driver, bridge: SceneBridge | None) -> None:
+        nonlocal tmap
+        heroes = (
+            driver.world.query().with_all([Hero, Position]).with_none([Dead]).execute_entities()
+        )
+        cells = [(e.get_component(Position).x, e.get_component(Position).y) for e in heroes]
+        if cells:
+            tmap = hm.accumulate(tmap, cells, 1.0)
+        if bridge is not None and driver.clock.tick % every == 0:
+            await bridge.send_frame(build_heatmap_frame(tmap))
+
+    return on_tick
 
 
 async def hold_viewer(bridge: SceneBridge | None) -> None:

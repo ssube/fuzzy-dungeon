@@ -9,11 +9,14 @@ import json
 from pathlib import Path
 
 from dungeon.cli import _parse_args
+from dungeon.clock import Clock
 from dungeon.generate_map import generate
 from dungeon.outcomes import OutcomeLog
-from dungeon.sim import ScriptedDriver, persist_run, play
+from dungeon.sim import ScriptedDriver, heatmap_streamer, persist_run, play
 from dungeon.worldmap import load_map_file
 from relics import World
+
+from .conftest import make_world, spawn_agent
 
 
 def _map_file(tmp_path: Path) -> Path:
@@ -48,6 +51,42 @@ async def test_persist_run_skips_relic_when_name_none(tmp_path: Path) -> None:
     )
     assert outcomes.exists()
     assert not relics.exists()
+
+
+class _CaptureBridge:
+    """Records the frames a driver streams, standing in for the websocket bridge."""
+
+    def __init__(self) -> None:
+        self.frames: list[dict] = []
+
+    async def send_frame(self, frame: dict) -> None:
+        self.frames.append(frame)
+
+
+class _StubDriver:
+    """A minimal driver — just a world and a clock — to drive the heatmap hook directly."""
+
+    def __init__(self, world: World) -> None:
+        self.world = world
+        self.clock = Clock()
+
+
+async def test_heatmap_streams_from_world_for_any_driver() -> None:
+    """The hook reads hero positions from the live world, so it works for every mode's driver,
+    not just the evolved one — this is what makes the heatmap visible in all four modes."""
+    world = make_world()
+    spawn_agent(world, "heroes", 2, 1)
+    driver = _StubDriver(world)
+    bridge = _CaptureBridge()
+    on_tick = heatmap_streamer(5, 4, every=1)
+
+    driver.clock.tick = 1
+    await on_tick(driver, bridge)  # type: ignore[arg-type]
+
+    assert bridge.frames, "no heatmap frame streamed"
+    frame = bridge.frames[-1]
+    assert frame["type"] == "heatmap"
+    assert frame["cells"][1 * 5 + 2] > 0.0  # the hero's cell (x=2, y=1) lit up
 
 
 def test_cli_has_one_entrypoint_with_every_subcommand() -> None:

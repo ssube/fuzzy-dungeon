@@ -1,30 +1,23 @@
-"""The evolved-hero driver and its viewer extras (trust HUD + live traversal heatmap).
+"""The evolved-hero driver and its trust HUD.
 
 A :class:`TrustDriver` steps a :class:`TrustArena` with an already-trained
-``MultiModalTrustPolicy`` — the Phase-3 counterpart of the scripted driver. The same
-:func:`dungeon.sim.play` loop runs it; these helpers just supply the two evolved-only frames the
-loop streams as extras: the per-channel trust HUD (sticky) and the growing traversal heatmap
-(per-tick). Greedy, so the showcase is deterministic.
+``MultiModalTrustPolicy`` — the Phase-3 counterpart of the scripted driver, run by the same
+:func:`dungeon.sim.play` loop. :func:`trust_channels` builds the per-channel trust HUD that only
+the evolved demo has to show (the traversal heatmap is shared by every mode, in ``sim``). Greedy,
+so the showcase is deterministic.
 """
 
 from collections import Counter
 
 import torch
 
-from dungeon.bridge import SceneBridge
-from dungeon.bridge.schema import build_heatmap_frame
 from dungeon.clock import Clock
-from dungeon.components import Position
 from dungeon.conveyor.lens import Lens
 from dungeon.evolve.channels import build_features
 from dungeon.evolve.env import TrustArena
 from dungeon.outcomes import OutcomeLog
-from dungeon.render import heatmap as hm
-from dungeon.rl.env import hero_entity
 from dungeon.rl.trust_policy import MultiModalTrustPolicy
 from relics import World
-
-HEATMAP_EVERY = 3  # stream the (growing) traversal overlay every N ticks
 
 
 class TrustDriver:
@@ -67,19 +60,3 @@ def trust_channels(lenses: list[Lens], trust: dict[str, float]) -> list[tuple[st
             label = m
         out.append((label, trust.get(lens.name, 0.0)))
     return out
-
-
-def heatmap_streamer(width: int, height: int, *, every: int = HEATMAP_EVERY):
-    """A per-tick hook that accumulates where the hero walks and streams the growing overlay."""
-    tmap = hm.blank(width, height)
-
-    async def on_tick(driver: TrustDriver, bridge: SceneBridge | None) -> None:
-        nonlocal tmap
-        hero = hero_entity(driver.world, driver.arena.hero_id)
-        if hero is not None:
-            pos = hero.get_component(Position)
-            tmap = hm.accumulate(tmap, [(pos.x, pos.y)], 1.0)
-        if bridge is not None and driver.clock.tick % every == 0:
-            await bridge.send_frame(build_heatmap_frame(tmap))
-
-    return on_tick

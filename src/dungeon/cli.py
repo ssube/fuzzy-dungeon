@@ -26,7 +26,8 @@ from dungeon.generate_map import (
     DEFAULT_WIDTH,
     generate,
 )
-from dungeon.worldmap import load_map_file
+from dungeon.sim import Driver
+from dungeon.worldmap import DungeonMap, load_map_file
 
 
 def _add_demo_args(p: argparse.ArgumentParser) -> None:
@@ -40,28 +41,44 @@ def _add_demo_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--outcomes", default="outcomes.json", help="Path for the outcome log.")
 
 
-def _demo_kwargs(args: argparse.Namespace) -> dict:
-    return {
-        "relics_dir": args.relics_dir,
-        "outcomes_path": args.outcomes,
-        "viewer": not args.no_viewer,
-        "wait_for_client": not args.no_wait,
-        "host": args.host,
-        "port": args.port,
-        "hz": args.hz,
-    }
+def _play(
+    driver: Driver,
+    dungeon: DungeonMap,
+    args: argparse.Namespace,
+    *,
+    relic_name: str | None,
+    **extra,
+) -> None:
+    """Run any driver through the one playback loop, always with the live traversal heatmap."""
+    from dungeon.sim import heatmap_streamer, play
+
+    asyncio.run(
+        play(
+            driver,
+            dungeon,
+            relic_name=relic_name,
+            on_tick=heatmap_streamer(dungeon.width, dungeon.height),
+            relics_dir=args.relics_dir,
+            outcomes_path=args.outcomes,
+            viewer=not args.no_viewer,
+            wait_for_client=not args.no_wait,
+            host=args.host,
+            port=args.port,
+            hz=args.hz,
+            **extra,
+        )
+    )
 
 
 def _run(args: argparse.Namespace) -> None:
-    from dungeon.sim import ScriptedDriver, play
+    from dungeon.sim import ScriptedDriver
 
     dungeon = load_map_file(args.map)
-    driver = ScriptedDriver(dungeon, max_ticks=args.ticks)
-    asyncio.run(play(driver, dungeon, relic_name="gen_0", **_demo_kwargs(args)))
+    _play(ScriptedDriver(dungeon, max_ticks=args.ticks), dungeon, args, relic_name="gen_0")
 
 
 def _generate(args: argparse.Namespace) -> None:
-    from dungeon.sim import ScriptedDriver, play
+    from dungeon.sim import ScriptedDriver
 
     spec = generate(
         args.seed,
@@ -81,8 +98,7 @@ def _generate(args: argparse.Namespace) -> None:
     )
 
     dungeon = load_map_file(out)
-    driver = ScriptedDriver(dungeon, max_ticks=args.ticks)
-    asyncio.run(play(driver, dungeon, relic_name="gen_0", **_demo_kwargs(args)))
+    _play(ScriptedDriver(dungeon, max_ticks=args.ticks), dungeon, args, relic_name="gen_0")
 
 
 def _train(args: argparse.Namespace) -> None:
@@ -90,7 +106,6 @@ def _train(args: argparse.Namespace) -> None:
     from dungeon.rl.env import DungeonEnv, simple_arena
     from dungeon.rl.play import PolicyDriver
     from dungeon.rl.reinforce import train
-    from dungeon.sim import play
 
     dungeon = load_map_file(args.map) if args.map else simple_arena()
     conveyor = TemplateProseConveyor(max_tokens=args.max_tokens)
@@ -111,16 +126,15 @@ def _train(args: argparse.Namespace) -> None:
 
     play_env = DungeonEnv(dungeon, conveyor, max_steps=args.max_steps)
     driver = PolicyDriver(play_env, result.policy, args.dim)
-    asyncio.run(play(driver, dungeon, relic_name="gen_0", **_demo_kwargs(args)))
+    _play(driver, dungeon, args, relic_name="gen_0")
 
 
 def _evolve(args: argparse.Namespace) -> None:
     from dungeon.bridge.schema import build_trust_frame
     from dungeon.evolve.env import TrustArena
     from dungeon.evolve.outer import evolve
-    from dungeon.evolve.play import TrustDriver, heatmap_streamer, trust_channels
+    from dungeon.evolve.play import TrustDriver, trust_channels
     from dungeon.rl.env import simple_arena
-    from dungeon.sim import play
 
     dungeon = load_map_file(args.map) if args.map else simple_arena()
     layers = tuple(s.strip() for s in args.layers.split(",") if s.strip())
@@ -149,19 +163,16 @@ def _evolve(args: argparse.Namespace) -> None:
     arena = TrustArena(dungeon, result.lenses, goal, max_steps=result.max_steps)
     driver = TrustDriver(arena, result.policies[best], result.dim)
     sticky = build_trust_frame(goal.name, trust_channels(result.lenses, last.channel_trust[best]))
-    on_tick = heatmap_streamer(dungeon.width, dungeon.height)
     print(f"Showcasing the best '{goal.name}' hero" + (" on a loop." if args.loop else "."))
-    asyncio.run(
-        play(
-            driver,
-            dungeon,
-            relic_name=None,
-            episodes=args.show_episodes,
-            loop=args.loop,
-            sticky=sticky,
-            on_tick=on_tick,
-            **_demo_kwargs(args),
-        )
+    # The traversal heatmap is attached by _play for every mode; evolve adds the trust HUD on top.
+    _play(
+        driver,
+        dungeon,
+        args,
+        relic_name=None,
+        episodes=args.show_episodes,
+        loop=args.loop,
+        sticky=sticky,
     )
 
 
