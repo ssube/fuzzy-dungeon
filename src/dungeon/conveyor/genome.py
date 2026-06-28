@@ -45,7 +45,7 @@ MASK_RANGE = (0.0, 0.5)
 BIT_DEPTH_CHOICES = (2, 4, 8, 256)
 CROP_CHOICES = (5, 7, 9)
 # Memory lens (MemoryGene) ranges.
-DECAY_RANGE = (0.0, 0.5)
+DECAY_RANGE = (0.0, 0.1)
 MEM_BLUR_RANGE = (0.0, 1.5)
 NOISE_RANGE = (0.0, 0.2)
 
@@ -225,7 +225,7 @@ def random_memory_gene(rng: random.Random) -> MemoryGene:
 def mutate_memory_gene(gene: MemoryGene, rng: random.Random, *, scale: float = 0.1) -> MemoryGene:
     """Jitter the memory lens's forgetting/fallibility."""
     return MemoryGene(
-        decay=_clamp(gene.decay + rng.gauss(0.0, scale), *DECAY_RANGE),
+        decay=_clamp(gene.decay + rng.gauss(0.0, scale * 0.25), *DECAY_RANGE),
         blur=_clamp(gene.blur + rng.gauss(0.0, scale * 3), *MEM_BLUR_RANGE),
         noise=_clamp(gene.noise + rng.gauss(0.0, scale * 0.5), *NOISE_RANGE),
         crop=_step_choice(gene.crop, CROP_CHOICES, rng),

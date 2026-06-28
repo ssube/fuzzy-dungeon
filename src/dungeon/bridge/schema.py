@@ -9,6 +9,7 @@ The format is deliberately minimal and viewer-agnostic so both the 2D and 3D
 Three.js scenes can read it directly, and so a future headless renderer can reuse it.
 """
 
+from math import log1p
 from typing import Any
 
 from dungeon.components import (
@@ -132,10 +133,12 @@ def build_heatmap_frame(tmap: TraversalMap) -> dict[str, Any]:
     """A low-res traversal-heatmap overlay: per-cell intensity normalized to ``[0, 1]``.
 
     The stigmergic map can carry negative (suppressed) mass; for visualization we clamp to the
-    positive band and normalize by the peak, so the viewer just renders an intensity grid. The
-    payload is deliberately coarse (one value per tile) — the overlay does not need fidelity.
+    positive band and log-compress it before normalizing by the peak. That keeps one-visit trail
+    cells visible even when a later hotspot has been revisited many times. The payload is
+    deliberately coarse (one value per tile) — the overlay does not need fidelity.
     """
-    peak = max((c for c in tmap.cells), default=0.0)
-    scale = peak if peak > 0.0 else 1.0
-    cells = [max(0.0, c) / scale for c in tmap.cells]
+    positive = [max(0.0, c) for c in tmap.cells]
+    peak = max(positive, default=0.0)
+    scale = log1p(peak) if peak > 0.0 else 1.0
+    cells = [log1p(c) / scale for c in positive]
     return {"type": "heatmap", "width": tmap.width, "height": tmap.height, "cells": cells}

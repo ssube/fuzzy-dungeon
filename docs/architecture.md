@@ -151,7 +151,8 @@ All genes are frozen components; all factories and mutations live in `conveyor/g
 | `MemoryGene` (memory) | `decay`, `blur`, `noise`, `crop` | `random_memory_gene(rng)` | `mutate_memory_gene` |
 
 Legal ranges are module constants (`RADIUS_RANGE`, `EMPHASIS_RANGE`, `BLUR_RANGE`, `MASK_RANGE`,
-`BIT_DEPTH_CHOICES`, `CROP_CHOICES`, `DECAY_RANGE`, …); every mutation clamps. **Lens *type*
+`BIT_DEPTH_CHOICES`, `CROP_CHOICES`, `DECAY_RANGE`, …); every mutation clamps. Memory decay is kept
+in a slow 0-10% per-generation band so useful path history is not erased immediately. **Lens *type*
 (`modality`) is structural and never mutates; only the allocation/fidelity does.**
 
 The `Population` (`evolve/population.py`) owns three pools of conveyor entities (`text_ids`,
@@ -240,7 +241,8 @@ max_tokens) -> str`) in `conveyor/llm/`; select it in `outer.make_adapter`. Wrap
 
 Vite + TypeScript + Three.js. The bridge wire format (`bridge/schema.py`) is minimal and
 viewer-agnostic: `init` (map), `state` (entities/deaths), and `heatmap`
-(`build_heatmap_frame(TraversalMap)` → `{type, width, height, cells:[0..1]}`). `scene.ts` renders
+(`build_heatmap_frame(TraversalMap)` → `{type, width, height, cells:[0..1]}`, with log-compressed
+positive intensity so old trail cells remain visible beside hotspots). `scene.ts` renders
 entities by their `Shape` component and draws the heatmap as a low-res translucent `DataTexture`
 floor overlay (`loadHeatmap` / `setHeatmapVisible`), in the shared scene so both the 2D ortho and 3D
 perspective cameras show it; the HUD has a `Heatmap: on/off` toggle. The Playwright harness

@@ -182,8 +182,9 @@ left-bias for everyone after, and the bias self-confirms.
 
 We therefore make memory a *fallible lens with a genome*: a per-generation **decay** (forgetting)
 rate, plus optional blur and noise, all evolvable. The decay rate is the explicit knob on the
-consensus↔superstition trade-off — weak forgetting entrenches whatever happened first; strong
-forgetting discards real structure. Because the heatmap is just another lens, it is included in the
+consensus↔superstition trade-off, but it is bounded to a slow band so useful path history persists:
+weak forgetting entrenches whatever happened first; strong forgetting discards real structure.
+Because the heatmap is just another lens, it is included in the
 ablation arm (agents with vs. without it) and its trust weight is recorded per goal, so its
 contribution — helpful consensus or entrenched superstition — is *measured*, not assumed.
 

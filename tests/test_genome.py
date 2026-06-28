@@ -4,12 +4,15 @@ import random
 
 from dungeon.components import ConveyorGene
 from dungeon.conveyor.genome import (
+    DECAY_RANGE,
     EMPHASIS_RANGE,
     MAX_ENTITIES_RANGE,
     RADIUS_RANGE,
     from_gene,
     mutate_gene,
+    mutate_memory_gene,
     random_gene,
+    random_memory_gene,
 )
 from tests.conftest import make_world, spawn_agent, spawn_treasure
 
@@ -58,3 +61,11 @@ def test_mutation_stays_in_bounds() -> None:
         assert all(EMPHASIS_RANGE[0] <= w <= EMPHASIS_RANGE[1] for w in gene.emphasis)
         assert RADIUS_RANGE[0] <= gene.radius <= RADIUS_RANGE[1]
         assert MAX_ENTITIES_RANGE[0] <= gene.max_entities <= MAX_ENTITIES_RANGE[1]
+
+
+def test_memory_gene_uses_slow_decay_range() -> None:
+    rng = random.Random(0)
+    gene = random_memory_gene(rng)
+    for _ in range(200):
+        gene = mutate_memory_gene(gene, rng)
+        assert DECAY_RANGE[0] <= gene.decay <= DECAY_RANGE[1] <= 0.1

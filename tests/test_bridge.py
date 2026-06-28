@@ -1,5 +1,10 @@
-from dungeon.bridge.schema import build_evolution_frame, build_init_frame, build_state_frame
-from dungeon.components import Intent
+from dungeon.bridge.schema import (
+    build_evolution_frame,
+    build_heatmap_frame,
+    build_init_frame,
+    build_state_frame,
+)
+from dungeon.components import Intent, TraversalMap
 from dungeon.outcomes import DeathEvent
 from dungeon.worldmap import DungeonMap
 from tests.conftest import make_world, spawn_agent, spawn_treasure
@@ -53,3 +58,12 @@ def test_evolution_frame_ranks_fitness_and_names_best() -> None:
     assert [row["rank"] for row in frame["fitness"]] == [2, 1, 3]
     assert frame["returns"] == {"slayer": 1.25}
     assert frame["transfer"] == -0.5
+
+
+def test_heatmap_frame_log_compresses_hotspots() -> None:
+    frame = build_heatmap_frame(TraversalMap(width=3, height=1, cells=(0.0, 1.0, 100.0)))
+
+    assert frame["type"] == "heatmap"
+    assert frame["cells"][0] == 0.0
+    assert frame["cells"][2] == 1.0
+    assert frame["cells"][1] > 0.1

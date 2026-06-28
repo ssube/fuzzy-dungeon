@@ -7,7 +7,7 @@ particular emergent outcome.
 """
 
 from dungeon.components import LensGene, MemoryGene, TraversalMap
-from dungeon.conveyor.genome import BIT_DEPTH_CHOICES, CROP_CHOICES
+from dungeon.conveyor.genome import BIT_DEPTH_CHOICES, CROP_CHOICES, DECAY_RANGE
 from dungeon.evolve.outer import evolve
 from dungeon.evolve.population import load_generation
 from relics import list_relics
@@ -80,7 +80,7 @@ def test_multimodal_stack_evolves_vision_and_memory_lenses(tmp_path) -> None:
     assert all(g.bit_depth in BIT_DEPTH_CHOICES and g.crop in CROP_CHOICES for g in lens_genes)
     assert all(0.0 <= g.blur <= 2.0 and 0.0 <= g.mask <= 0.5 for g in lens_genes)
     mem = next(world.query().with_all([MemoryGene]).execute_entities()).get_component(MemoryGene)
-    assert 0.0 <= mem.decay <= 0.5
+    assert DECAY_RANGE[0] <= mem.decay <= DECAY_RANGE[1]
 
     # The ablation sweep ran (return per layer stack).
     assert result.ablation
