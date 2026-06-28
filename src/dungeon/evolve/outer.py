@@ -91,6 +91,7 @@ def evolve(
     dim: int = 96,
     updates: int = 30,
     episodes_per_update: int = 6,
+    policy_net: str = "mlp",
     seed: int = 0,
     relics_dir: str | Path = "relics",
     log: bool = False,
@@ -132,6 +133,7 @@ def evolve(
                 dim=dim,
                 updates=updates,
                 episodes_per_update=episodes_per_update,
+                policy_net=policy_net,
                 seed=cohort_seed,
             )
             pop.record_cohort(goal, cohort.achieved_return, cohort.trust)
@@ -191,6 +193,7 @@ def evolve(
         max_steps=max_steps,
         updates=max(5, updates // 3),
         episodes_per_update=max(2, episodes_per_update // 2),
+        policy_net=policy_net,
         seed=seed,
     )
     return result

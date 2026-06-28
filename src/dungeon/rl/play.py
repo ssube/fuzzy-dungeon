@@ -5,19 +5,19 @@ The single-conveyor counterpart of the scripted and trust drivers, run by the sa
 """
 
 import torch
+from torch import nn
 
 from dungeon.clock import Clock
 from dungeon.outcomes import OutcomeLog
 from dungeon.rl.encode import encode_prose
 from dungeon.rl.env import DungeonEnv
-from dungeon.rl.policy import PolicyNet
 from relics import World
 
 
 class PolicyDriver:
     """Drives a DungeonEnv with a fixed prose-lens policy, greedily, one tick per :meth:`step`."""
 
-    def __init__(self, env: DungeonEnv, policy: PolicyNet, dim: int) -> None:
+    def __init__(self, env: DungeonEnv, policy: nn.Module, dim: int) -> None:
         self.env = env
         self.policy = policy
         self.dim = dim

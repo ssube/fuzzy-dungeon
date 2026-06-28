@@ -55,6 +55,7 @@ def ablation_sweep(
     max_steps: int = 60,
     updates: int = 10,
     episodes_per_update: int = 4,
+    policy_net: str = "mlp",
     seed: int = 0,
 ) -> dict[str, float]:
     """Train a fresh cohort under each ``(label, active-modalities)`` subset; return R per stack."""
@@ -69,6 +70,7 @@ def ablation_sweep(
             dim=dim,
             updates=updates,
             episodes_per_update=episodes_per_update,
+            policy_net=policy_net,
             seed=seed,
         )
         results[label] = cohort.achieved_return

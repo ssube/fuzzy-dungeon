@@ -9,16 +9,17 @@ policy-gradient step. No trust, one conveyor, one goal — that is all Phase 1.
 from dataclasses import dataclass, field
 
 import torch
+from torch import nn
 from torch.distributions import Categorical
 
 from dungeon.rl.encode import encode_prose
 from dungeon.rl.env import N_ACTIONS, DungeonEnv
-from dungeon.rl.policy import PolicyNet
+from dungeon.rl.policy import build_policy_net
 
 
 @dataclass
 class TrainResult:
-    policy: PolicyNet
+    policy: nn.Module
     returns: list[float] = field(default_factory=list)  # mean episode return per update
 
     @property
@@ -39,7 +40,7 @@ def _rewards_to_go(rewards: list[float], gamma: float) -> list[float]:
 
 
 def _run_episode(
-    env: DungeonEnv, policy: PolicyNet, dim: int
+    env: DungeonEnv, policy: nn.Module, dim: int
 ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[float]]:
     obs = env.reset()
     logps: list[torch.Tensor] = []
@@ -67,10 +68,11 @@ def train(
     gamma: float = 0.99,
     entropy_coef: float = 0.01,
     seed: int = 0,
+    policy_net: str = "mlp",
     log: bool = False,
 ) -> TrainResult:
     torch.manual_seed(seed)
-    policy = PolicyNet(dim, N_ACTIONS)
+    policy = build_policy_net(policy_net, dim, N_ACTIONS)
     optimizer = torch.optim.Adam(policy.parameters(), lr=lr)
     result = TrainResult(policy=policy)
 

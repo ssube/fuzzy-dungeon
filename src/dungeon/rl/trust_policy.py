@@ -19,6 +19,45 @@ from torch import nn
 from dungeon.rl.heads import ImageHead
 
 
+def _deep_head(dim: int, hidden: int, n_actions: int) -> nn.Sequential:
+    return nn.Sequential(
+        nn.Linear(dim, hidden),
+        nn.LayerNorm(hidden),
+        nn.GELU(),
+        nn.Linear(hidden, hidden),
+        nn.LayerNorm(hidden),
+        nn.GELU(),
+        nn.Linear(hidden, hidden // 2),
+        nn.GELU(),
+        nn.Linear(hidden // 2, n_actions),
+    )
+
+
+class _ResidualBlock(nn.Module):
+    def __init__(self, hidden: int) -> None:
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.LayerNorm(hidden),
+            nn.Linear(hidden, hidden),
+            nn.GELU(),
+            nn.Linear(hidden, hidden),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x + self.net(x)
+
+
+class _ResidualHead(nn.Module):
+    def __init__(self, dim: int, hidden: int, n_actions: int) -> None:
+        super().__init__()
+        self.input = nn.Linear(dim, hidden)
+        self.blocks = nn.Sequential(_ResidualBlock(hidden), _ResidualBlock(hidden))
+        self.output = nn.Sequential(nn.LayerNorm(hidden), nn.GELU(), nn.Linear(hidden, n_actions))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.output(self.blocks(self.input(x)))
+
+
 class TrustPolicyNet(nn.Module):
     def __init__(self, dim: int, n_conveyors: int, n_actions: int, hidden: int = 64) -> None:
         super().__init__()
@@ -100,3 +139,69 @@ class MultiModalTrustPolicy(nn.Module):
     def trust_weights(self) -> torch.Tensor:
         """The current trust distribution (detached) over all channels, for the ``Trusts`` edges."""
         return torch.softmax(self.trust_logits, dim=0).detach()
+
+
+class DeepMultiModalTrustPolicy(MultiModalTrustPolicy):
+    """A deeper normalized action head behind the same static channel-trust mechanism."""
+
+    def __init__(
+        self,
+        dim: int,
+        n_text: int,
+        image_specs: dict[str, int],
+        n_actions: int,
+        hidden: int = 96,
+    ) -> None:
+        super().__init__(dim, n_text, image_specs, n_actions, hidden=hidden)
+        self.net = _deep_head(dim, hidden, n_actions)
+
+
+class ResidualMultiModalTrustPolicy(MultiModalTrustPolicy):
+    """Mix channels with self-attention before the trust-weighted residual action head."""
+
+    def __init__(
+        self,
+        dim: int,
+        n_text: int,
+        image_specs: dict[str, int],
+        n_actions: int,
+        hidden: int = 96,
+    ) -> None:
+        super().__init__(dim, n_text, image_specs, n_actions, hidden=hidden)
+        self.channel_mixer = nn.MultiheadAttention(dim, num_heads=1, batch_first=True)
+        self.net = _ResidualHead(dim, hidden, n_actions)
+
+    def forward(
+        self, text_feats: torch.Tensor, image_layers: dict[str, torch.Tensor]
+    ) -> torch.Tensor:
+        feats = self._features(text_feats, image_layers)
+        mixed, _ = self.channel_mixer(feats.unsqueeze(0), feats.unsqueeze(0), feats.unsqueeze(0))
+        weights = torch.softmax(self.trust_logits, dim=0)
+        combined = weights @ (feats + mixed.squeeze(0))
+        return self.net(combined)
+
+
+MULTIMODAL_POLICY_NETS: dict[str, type[MultiModalTrustPolicy]] = {
+    "mlp": MultiModalTrustPolicy,
+    "deep": DeepMultiModalTrustPolicy,
+    "residual": ResidualMultiModalTrustPolicy,
+}
+
+
+def multimodal_policy_net_choices() -> tuple[str, ...]:
+    return tuple(MULTIMODAL_POLICY_NETS)
+
+
+def build_multimodal_policy_net(
+    name: str,
+    dim: int,
+    n_text: int,
+    image_specs: dict[str, int],
+    n_actions: int,
+) -> MultiModalTrustPolicy:
+    try:
+        cls = MULTIMODAL_POLICY_NETS[name]
+    except KeyError as exc:
+        choices = ", ".join(multimodal_policy_net_choices())
+        raise ValueError(f"unknown policy net '{name}' (choose one of: {choices})") from exc
+    return cls(dim, n_text, image_specs, n_actions)

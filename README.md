@@ -56,6 +56,10 @@ uv run dungeon-watch --goal looter --layers text,colormap,depth,heatmap   # brid
 cd viewer && npm run dev                                                   # open the URL
 ```
 
+Learned heroes default to the original compact `mlp` policy. Use `--policy-net` (or its alias
+`--network`) with `train` or `evolve` to select `mlp`, `deep`, or `residual`; `evolve --model`
+still refers only to the prose LLM backend.
+
 The **3D view** is a first-person walk through extruded, brick-textured corridors
 (Windows-3D-Maze style); the **2D view** is a top-down overview. Entities are drawn by
 their `Shape` component (hero = cube, monster = sphere, treasure = tube). You can pick a

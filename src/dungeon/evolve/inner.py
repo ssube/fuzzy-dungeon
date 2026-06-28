@@ -17,7 +17,7 @@ from torch.distributions import Categorical
 from dungeon.evolve.channels import build_features
 from dungeon.evolve.env import TrustArena
 from dungeon.rl.env import N_ACTIONS
-from dungeon.rl.trust_policy import MultiModalTrustPolicy
+from dungeon.rl.trust_policy import MultiModalTrustPolicy, build_multimodal_policy_net
 
 
 @dataclass
@@ -78,10 +78,13 @@ def train_cohort(
     gamma: float = 0.99,
     entropy_coef: float = 0.01,
     seed: int = 0,
+    policy_net: str = "mlp",
 ) -> CohortResult:
     torch.manual_seed(seed)
     spec = arena.spec
-    policy = MultiModalTrustPolicy(dim, len(spec.text_names), spec.image_specs, N_ACTIONS)
+    policy = build_multimodal_policy_net(
+        policy_net, dim, len(spec.text_names), spec.image_specs, N_ACTIONS
+    )
     optimizer = torch.optim.Adam(policy.parameters(), lr=lr)
     result = CohortResult(policy=policy, trust={}, achieved_return=0.0)
 

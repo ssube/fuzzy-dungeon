@@ -29,6 +29,7 @@ from dungeon.generate_map import (
 from dungeon.sim import Driver
 from dungeon.worldmap import DungeonMap, load_map_file
 
+POLICY_NET_CHOICES = ("mlp", "deep", "residual")
 
 def _add_demo_args(p: argparse.ArgumentParser) -> None:
     """Flags shared by every command: where to stream and where to persist."""
@@ -147,6 +148,7 @@ def _train(args: argparse.Namespace) -> None:
         gamma=args.gamma,
         entropy_coef=args.entropy,
         seed=args.seed,
+        policy_net=args.policy_net,
         log=True,
     )
     first = result.returns[0] if result.returns else 0.0
@@ -183,6 +185,7 @@ def _evolve(args: argparse.Namespace) -> None:
         dim=args.dim,
         updates=args.updates,
         episodes_per_update=args.episodes_per_update,
+        policy_net=args.policy_net,
         seed=args.seed,
         relics_dir=args.relics_dir,
         log=True,
@@ -277,6 +280,7 @@ async def _evolve_live(
             dim=args.dim,
             updates=args.updates,
             episodes_per_update=args.episodes_per_update,
+            policy_net=args.policy_net,
             seed=args.seed,
             relics_dir=args.relics_dir,
             log=True,
@@ -365,6 +369,14 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     train.add_argument("--episodes-per-update", type=int, default=8)
     train.add_argument("--max-steps", type=int, default=60)
     train.add_argument("--dim", type=int, default=128, help="Text-encoder feature width.")
+    train.add_argument(
+        "--policy-net",
+        "--network",
+        dest="policy_net",
+        default="mlp",
+        choices=POLICY_NET_CHOICES,
+        help="Hero policy network architecture.",
+    )
     train.add_argument("--max-tokens", type=int, default=48, help="Prose token budget.")
     train.add_argument("--lr", type=float, default=0.01)
     train.add_argument("--gamma", type=float, default=0.99)
@@ -392,6 +404,14 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     evolve.add_argument("--episodes-per-update", type=int, default=6)
     evolve.add_argument("--max-steps", type=int, default=60)
     evolve.add_argument("--dim", type=int, default=96, help="Text-encoder feature width.")
+    evolve.add_argument(
+        "--policy-net",
+        "--network",
+        dest="policy_net",
+        default="mlp",
+        choices=POLICY_NET_CHOICES,
+        help="Hero policy network architecture.",
+    )
     evolve.add_argument("--max-tokens", type=int, default=48, help="Prose token budget.")
     evolve.add_argument("--seed", type=int, default=0)
     evolve.add_argument("--loop", action="store_true", help="Keep playing the best hero forever.")

@@ -131,12 +131,14 @@ A **stack** is just a list of lenses. `evolve/channels.py` turns the stack into 
 `Observation` into `([n_text, dim] text features, {name: [C,H,W]} image tensors)`. Text channels go
 through the fixed hashed `encode_prose`; image channels are handed raw to the policy's CNN heads.
 
-The policy (`rl/trust_policy.MultiModalTrustPolicy`) holds `trust_logits[n_channels]`, a
-`ImageHead` per image modality, and an MLP. `forward(text_feats, image_layers)` runs the heads,
-stacks all channel features in canonical order, takes the **convex combination** under
-`softmax(trust_logits)`, and maps to action logits. `.trust_weights` (length `n_channels`) is what
-gets written onto the `Trusts` edges. (The Phase-2 `TrustPolicyNet` is the text-only special case,
-kept for back-compat.)
+The default policy (`rl/trust_policy.MultiModalTrustPolicy`, selected as `--policy-net mlp`) holds
+`trust_logits[n_channels]`, a `ImageHead` per image modality, and an MLP. `forward(text_feats,
+image_layers)` runs the heads, stacks all channel features in canonical order, takes the **convex
+combination** under `softmax(trust_logits)`, and maps to action logits. `.trust_weights` (length
+`n_channels`) is what gets written onto the `Trusts` edges. `--policy-net deep` and
+`--policy-net residual` swap in larger action heads; the residual multimodal variant also mixes
+channel features before the same static trust weighting. (The Phase-2 `TrustPolicyNet` is the
+text-only special case, kept for back-compat.)
 
 ## 5. Genetics (genes, mutation, selection)
 
