@@ -8,7 +8,7 @@ scripted path exercises the persistence behavior they all share.
 import json
 from pathlib import Path
 
-from dungeon.cli import _generated_default_dungeon, _parse_args
+from dungeon.cli import _generated_default_dungeon, _learned_default_dungeon, _parse_args
 from dungeon.clock import Clock
 from dungeon.generate_map import generate
 from dungeon.outcomes import OutcomeLog
@@ -36,6 +36,26 @@ def test_learned_default_dungeon_is_not_one_open_room() -> None:
     assert floor_cells > 80  # still a real multi-room map, not a tiny closet
     assert len(dungeon.spawns["monsters"]) > 1
     assert len(dungeon.spawns["treasure"]) > 0
+
+
+def test_learned_default_uses_generated_map_file_when_present(tmp_path: Path) -> None:
+    path = tmp_path / "dungeon.json"
+    path.write_text(json.dumps(generate(99, 48, 32, n_heroes=8, n_monsters=12, n_treasure=3)))
+
+    dungeon = _learned_default_dungeon(path)
+
+    assert dungeon.width == 48
+    assert dungeon.height == 32
+    assert len(dungeon.spawns["heroes"]) == 8
+    assert len(dungeon.spawns["monsters"]) == 12
+    assert len(dungeon.spawns["treasure"]) == 3
+
+
+def test_learned_default_falls_back_when_map_file_is_missing(tmp_path: Path) -> None:
+    dungeon = _learned_default_dungeon(tmp_path / "missing.json")
+
+    assert dungeon.width == 40
+    assert dungeon.height == 24
 
 
 async def test_scripted_play_persists_relic_and_outcomes(tmp_path: Path) -> None:

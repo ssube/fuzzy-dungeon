@@ -29,7 +29,9 @@ from dungeon.generate_map import (
 from dungeon.sim import Driver
 from dungeon.worldmap import DungeonMap, load_map_file
 
+DEFAULT_MAP = Path("maps/dungeon.json")
 POLICY_NET_CHOICES = ("mlp", "deep", "residual")
+
 
 def _add_demo_args(p: argparse.ArgumentParser) -> None:
     """Flags shared by every command: where to stream and where to persist."""
@@ -100,6 +102,14 @@ def _generated_default_dungeon(seed: int = DEFAULT_SEED) -> DungeonMap:
     )
 
 
+def _learned_default_dungeon(map_path: str | Path = DEFAULT_MAP) -> DungeonMap:
+    """Use the generated project map for learned commands, falling back if it is absent."""
+    path = Path(map_path)
+    if path.exists():
+        return load_map_file(path)
+    return _generated_default_dungeon()
+
+
 def _run(args: argparse.Namespace) -> None:
     from dungeon.sim import ScriptedDriver
 
@@ -137,7 +147,7 @@ def _train(args: argparse.Namespace) -> None:
     from dungeon.rl.play import PolicyDriver
     from dungeon.rl.reinforce import train
 
-    dungeon = load_map_file(args.map) if args.map else _generated_default_dungeon()
+    dungeon = load_map_file(args.map) if args.map else _learned_default_dungeon()
     conveyor = TemplateProseConveyor(max_tokens=args.max_tokens)
     result = train(
         DungeonEnv(dungeon, conveyor, max_steps=args.max_steps),
@@ -166,7 +176,7 @@ def _evolve(args: argparse.Namespace) -> None:
     from dungeon.evolve.outer import evolve
     from dungeon.evolve.play import TrustDriver, trust_channels
 
-    dungeon = load_map_file(args.map) if args.map else _generated_default_dungeon()
+    dungeon = load_map_file(args.map) if args.map else _learned_default_dungeon()
     layers = tuple(s.strip() for s in args.layers.split(",") if s.strip())
     if not args.no_viewer:
         asyncio.run(_evolve_live(args, dungeon, layers))
