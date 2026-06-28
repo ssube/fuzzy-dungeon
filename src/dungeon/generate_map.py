@@ -6,6 +6,7 @@ Seeded rooms-and-corridors generator. The ``dungeon generate`` subcommand author
 """
 
 import random
+from typing import TypedDict
 
 WALL = "#"
 FLOOR = "."
@@ -17,7 +18,14 @@ DEFAULT_HEROES = 3
 DEFAULT_MONSTERS = 5
 DEFAULT_TREASURE = 2
 
+Cell = tuple[int, int]
 Room = tuple[int, int, int, int]  # x, y, w, h
+
+
+class DoorSpawn(TypedDict):
+    x: int
+    y: int
+    locked: bool
 
 
 def _rooms_overlap(a: Room, b: Room, margin: int = 1) -> bool:
@@ -39,25 +47,150 @@ def _carve_room(tiles: list[list[str]], room: Room) -> None:
 
 
 def _carve_corridor(
-    tiles: list[list[str]], a: tuple[int, int], b: tuple[int, int], rng: random.Random
-) -> None:
+    tiles: list[list[str]], a: Cell, b: Cell, rng: random.Random
+) -> list[Cell]:
     (x1, y1), (x2, y2) = a, b
+    path: list[Cell] = []
+
+    def carve(x: int, y: int) -> None:
+        tiles[y][x] = FLOOR
+        path.append((x, y))
+
     # L-shaped corridor; randomize whether we go horizontal- or vertical-first.
     if rng.random() < 0.5:
         for x in range(min(x1, x2), max(x1, x2) + 1):
-            tiles[y1][x] = FLOOR
+            carve(x, y1)
         for y in range(min(y1, y2), max(y1, y2) + 1):
-            tiles[y][x2] = FLOOR
+            carve(x2, y)
     else:
         for y in range(min(y1, y2), max(y1, y2) + 1):
-            tiles[y][x1] = FLOOR
+            carve(x1, y)
         for x in range(min(x1, x2), max(x1, x2) + 1):
-            tiles[y2][x] = FLOOR
+            carve(x, y2)
+    return path
 
 
-def _center(room: Room) -> tuple[int, int]:
+def _center(room: Room) -> Cell:
     x, y, w, h = room
     return (x + w // 2, y + h // 2)
+
+
+def _room_cells(room: Room) -> list[Cell]:
+    x, y, w, h = room
+    return [(cx, cy) for cy in range(y, y + h) for cx in range(x, x + w)]
+
+
+def _contains(room: Room, cell: Cell) -> bool:
+    x, y, w, h = room
+    cx, cy = cell
+    return x <= cx < x + w and y <= cy < y + h
+
+
+def _adjacent(cell: Cell) -> list[Cell]:
+    x, y = cell
+    return [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+
+
+def _is_room_cell(rooms: list[Room], cell: Cell) -> bool:
+    return any(_contains(room, cell) for room in rooms)
+
+
+def _adjacent_to_room(room: Room, cell: Cell) -> bool:
+    return any(_contains(room, neighbor) for neighbor in _adjacent(cell))
+
+
+def _hallway_candidates(room: Room, rooms: list[Room], corridor_cells: set[Cell]) -> list[Cell]:
+    return sorted(
+        cell
+        for cell in corridor_cells
+        if not _is_room_cell(rooms, cell) and _adjacent_to_room(room, cell)
+    )
+
+
+def _carve_entry_hallway(
+    tiles: list[list[str]], room: Room, rng: random.Random, corridor_cells: set[Cell]
+) -> Cell | None:
+    height = len(tiles)
+    width = len(tiles[0]) if tiles else 0
+    x, y, w, h = room
+    candidates: list[tuple[Cell, Cell]] = []
+
+    for cy in range(y, y + h):
+        candidates.extend([((x - 1, cy), (-1, 0)), ((x + w, cy), (1, 0))])
+    for cx in range(x, x + w):
+        candidates.extend([((cx, y - 1), (0, -1)), ((cx, y + h), (0, 1))])
+
+    rng.shuffle(candidates)
+    for (sx, sy), (dx, dy) in candidates:
+        if not (0 <= sx < width and 0 <= sy < height):
+            continue
+        length = rng.randint(1, 3)
+        path: list[Cell] = []
+        for i in range(length):
+            cell = (sx + dx * i, sy + dy * i)
+            cx, cy = cell
+            if not (0 <= cx < width and 0 <= cy < height):
+                break
+            path.append(cell)
+        if not path:
+            continue
+        for px, py in path:
+            tiles[py][px] = FLOOR
+            corridor_cells.add((px, py))
+        return path[0]
+
+    fallback = [(sx, sy) for (sx, sy), _ in candidates if 0 <= sx < width and 0 <= sy < height]
+    if not fallback:
+        return None
+
+    cell = rng.choice(fallback)
+    tiles[cell[1]][cell[0]] = FLOOR
+    corridor_cells.add(cell)
+    return cell
+
+
+def _place_doors(
+    tiles: list[list[str]], rooms: list[Room], corridor_cells: set[Cell], rng: random.Random
+) -> list[DoorSpawn]:
+    """Place doors on hallway cells at room thresholds.
+
+    The first door is the dungeon entrance connected to ``rooms[0]`` through its own short hallway
+    spur. Extra doors are sparse and optional, placed on the main hallway network.
+    """
+    if not rooms:
+        return []
+
+    used: set[Cell] = set()
+    ordered: list[Cell] = []
+
+    def add(cell: Cell | None) -> None:
+        if cell is not None and cell not in used:
+            used.add(cell)
+            ordered.append(cell)
+
+    main_hallway = set(corridor_cells)
+    # The entrance is its own hallway spur, not one of the room-connecting corridors. The door sits
+    # on the hallway cell where that spur meets the entry room; the spur may be just that one tile.
+    add(_carve_entry_hallway(tiles, rooms[0], rng, corridor_cells))
+
+    open_hallway = sorted(cell for cell in main_hallway if not _is_room_cell(rooms, cell))
+    extra_limit = max(0, min(len(rooms) - 2, max(1, len(rooms) // 2)))
+    extra_count = 0
+    for room in rooms[1:]:
+        if extra_count >= extra_limit:
+            break
+        if rng.random() > 0.4:
+            continue
+        threshold = [
+            cell for cell in _hallway_candidates(room, rooms, main_hallway) if cell not in used
+        ]
+        interior = [cell for cell in open_hallway if cell not in used and cell not in threshold]
+        candidates = threshold if rng.random() < 0.7 or not interior else interior
+        if candidates:
+            add(rng.choice(candidates))
+            extra_count += 1
+
+    return [{"x": x, "y": y, "locked": True} for x, y in ordered]
 
 
 def generate(
@@ -85,12 +218,17 @@ def generate(
         if len(rooms) >= 8:
             break
 
+    if not rooms:
+        room = (1, 1, max(1, width - 2), max(1, height - 2))
+        rooms.append(room)
+
     for room in rooms:
         _carve_room(tiles, room)
+    corridor_cells: set[Cell] = set()
     for prev, cur in zip(rooms, rooms[1:], strict=False):
-        _carve_corridor(tiles, _center(prev), _center(cur), rng)
+        corridor_cells.update(_carve_corridor(tiles, _center(prev), _center(cur), rng))
 
-    spawns = _place_spawns(rooms, rng, n_heroes, n_monsters, n_treasure)
+    spawns = _place_spawns(tiles, rooms, corridor_cells, rng, n_heroes, n_monsters, n_treasure)
     return {
         "width": width,
         "height": height,
@@ -101,7 +239,13 @@ def generate(
 
 
 def _place_spawns(
-    rooms: list[Room], rng: random.Random, n_heroes: int, n_monsters: int, n_treasure: int
+    tiles: list[list[str]],
+    rooms: list[Room],
+    corridor_cells: set[Cell],
+    rng: random.Random,
+    n_heroes: int,
+    n_monsters: int,
+    n_treasure: int,
 ) -> dict:
     """Heroes in the first room; monsters guard the rest; treasure sits deepest.
 
@@ -110,21 +254,18 @@ def _place_spawns(
     deepest rooms.
     """
 
-    def cells(room: Room) -> list[tuple[int, int]]:
-        x, y, w, h = room
-        return [(cx, cy) for cy in range(y, y + h) for cx in range(x, x + w)]
+    doors = _place_doors(tiles, rooms, corridor_cells, rng)
+    used: set[Cell] = {(int(door["x"]), int(door["y"])) for door in doors}
 
-    used: set[tuple[int, int]] = set()
-
-    def take(room: Room) -> tuple[int, int] | None:
-        choices = [c for c in cells(room) if c not in used]
+    def take(room: Room) -> Cell | None:
+        choices = [c for c in _room_cells(room) if c not in used]
         if not choices:
             return None
         cell = rng.choice(choices)
         used.add(cell)
         return cell
 
-    def fill(target: int, candidate_rooms: list[Room]) -> list[tuple[int, int]]:
+    def fill(target: int, candidate_rooms: list[Room]) -> list[Cell]:
         """Take up to ``target`` free cells, cycling round-robin through the candidate rooms."""
         out: list[tuple[int, int]] = []
         if not candidate_rooms:
@@ -151,12 +292,5 @@ def _place_spawns(
         {"x": x, "y": y, "value": rng.choice([50, 100, 150])}
         for x, y in fill(n_treasure, deep_rooms)
     ]
-
-    # One locked door near the first room's exit, to exercise the Locked component.
-    doors = []
-    if len(rooms) > 1:
-        cell = take(rooms[1])
-        if cell is not None:
-            doors.append({"x": cell[0], "y": cell[1], "locked": True})
 
     return {"heroes": heroes, "monsters": monsters, "treasure": treasure, "doors": doors}
