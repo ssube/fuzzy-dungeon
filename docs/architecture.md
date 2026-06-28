@@ -186,7 +186,9 @@ Reward and goals (`evolve/env.py`, `evolve/goals.py`): each goal is a concrete p
 shapes reward toward the goal's objective with a terminal clear bonus, and tracks visited cells for
 the heatmap deposit. Survivors are shaped away from monsters and can receive a terminal remaining-HP
 bonus (`--survivor-flee-reward`, `--survivor-health-bonus`) so survival does not collapse into
-slayer-like hallway rushing.
+slayer-like hallway rushing. They can also be penalized for parking with
+`--survivor-parking-penalty`, which starts after a same-cell streak reaches
+`--survivor-parking-turns` stationary ticks.
 
 ## 7. Persistence & replay (recreate, don't store)
 

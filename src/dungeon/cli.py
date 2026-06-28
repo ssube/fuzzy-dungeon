@@ -198,6 +198,8 @@ def _evolve(args: argparse.Namespace) -> None:
         policy_net=args.policy_net,
         survivor_flee_reward=args.survivor_flee_reward,
         survivor_terminal_health_reward=args.survivor_health_bonus,
+        survivor_parking_penalty=args.survivor_parking_penalty,
+        survivor_parking_turns=args.survivor_parking_turns,
         seed=args.seed,
         relics_dir=args.relics_dir,
         log=True,
@@ -214,6 +216,8 @@ def _evolve(args: argparse.Namespace) -> None:
         max_steps=result.max_steps,
         survivor_flee_reward=args.survivor_flee_reward,
         survivor_terminal_health_reward=args.survivor_health_bonus,
+        survivor_parking_penalty=args.survivor_parking_penalty,
+        survivor_parking_turns=args.survivor_parking_turns,
         terminate_on_goal=False,
         terminate_on_max_steps=False,
     )
@@ -297,6 +301,8 @@ async def _evolve_live(
             policy_net=args.policy_net,
             survivor_flee_reward=args.survivor_flee_reward,
             survivor_terminal_health_reward=args.survivor_health_bonus,
+            survivor_parking_penalty=args.survivor_parking_penalty,
+            survivor_parking_turns=args.survivor_parking_turns,
             seed=args.seed,
             relics_dir=args.relics_dir,
             log=True,
@@ -322,6 +328,8 @@ async def _evolve_live(
         max_steps=result.max_steps,
         survivor_flee_reward=args.survivor_flee_reward,
         survivor_terminal_health_reward=args.survivor_health_bonus,
+        survivor_parking_penalty=args.survivor_parking_penalty,
+        survivor_parking_turns=args.survivor_parking_turns,
         terminate_on_goal=False,
         terminate_on_max_steps=False,
     )
@@ -441,6 +449,18 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         type=float,
         default=2.0,
         help="Terminal survivor reward multiplier for remaining health fraction.",
+    )
+    evolve.add_argument(
+        "--survivor-parking-penalty",
+        type=float,
+        default=0.0,
+        help="Penalty applied when a survivor repeatedly ends ticks on the same cell.",
+    )
+    evolve.add_argument(
+        "--survivor-parking-turns",
+        type=int,
+        default=3,
+        help="Stationary tick streak before the survivor parking penalty starts.",
     )
     evolve.add_argument("--max-tokens", type=int, default=48, help="Prose token budget.")
     evolve.add_argument("--seed", type=int, default=0)

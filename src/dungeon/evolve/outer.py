@@ -94,6 +94,8 @@ def evolve(
     policy_net: str = "mlp",
     survivor_flee_reward: float = 0.1,
     survivor_terminal_health_reward: float = 2.0,
+    survivor_parking_penalty: float = 0.0,
+    survivor_parking_turns: int = 3,
     seed: int = 0,
     relics_dir: str | Path = "relics",
     log: bool = False,
@@ -136,6 +138,8 @@ def evolve(
                 max_steps=max_steps,
                 survivor_flee_reward=survivor_flee_reward,
                 survivor_terminal_health_reward=survivor_terminal_health_reward,
+                survivor_parking_penalty=survivor_parking_penalty,
+                survivor_parking_turns=survivor_parking_turns,
             )
             cohort = train_cohort(
                 arena,
@@ -164,6 +168,8 @@ def evolve(
             max_steps=max_steps,
             survivor_flee_reward=survivor_flee_reward,
             survivor_terminal_health_reward=survivor_terminal_health_reward,
+            survivor_parking_penalty=survivor_parking_penalty,
+            survivor_parking_turns=survivor_parking_turns,
         )
         pop.forget()
         pop.snapshot(f"gen_{gen}", str(relics_dir))
@@ -212,6 +218,8 @@ def evolve(
         policy_net=policy_net,
         survivor_flee_reward=survivor_flee_reward,
         survivor_terminal_health_reward=survivor_terminal_health_reward,
+        survivor_parking_penalty=survivor_parking_penalty,
+        survivor_parking_turns=survivor_parking_turns,
         seed=seed,
     )
     return result

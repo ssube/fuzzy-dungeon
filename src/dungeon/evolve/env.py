@@ -55,6 +55,8 @@ class TrustArena:
         clear_bonus: float = 2.0,
         survivor_flee_reward: float = 0.1,
         survivor_terminal_health_reward: float = 2.0,
+        survivor_parking_penalty: float = 0.0,
+        survivor_parking_turns: int = 3,
         terminate_on_goal: bool = True,
         terminate_on_max_steps: bool = True,
     ) -> None:
@@ -73,6 +75,8 @@ class TrustArena:
         self.clear_bonus = clear_bonus
         self.survivor_flee_reward = survivor_flee_reward
         self.survivor_terminal_health_reward = survivor_terminal_health_reward
+        self.survivor_parking_penalty = survivor_parking_penalty
+        self.survivor_parking_turns = survivor_parking_turns
         self.terminate_on_goal = terminate_on_goal
         self.terminate_on_max_steps = terminate_on_max_steps
 
@@ -82,6 +86,7 @@ class TrustArena:
         self._hero_key: str
         self._hero_max_hp: int
         self._initial_treasure: int
+        self._survivor_parking_streak: int = 0
         self.steps: int = 0
         self.visited: set[tuple[int, int]] = set()
 
@@ -100,6 +105,7 @@ class TrustArena:
         self._hero_key = handle.hero_key
         self._hero_max_hp = handle.hero_max_hp
         self._initial_treasure = len(treasure_cells(self.world))
+        self._survivor_parking_streak = 0
         self.steps = 0
         self.visited = set()
         self._mark_visited()
@@ -110,7 +116,9 @@ class TrustArena:
         prev_kills = self._kills()
         prev_collected = self._collected()
         prev_dist = self._goal_dist()
-        prev_threat_dist = self._threat_dist() if self._survival_goal() else None
+        survivor_goal = self._survival_goal()
+        prev_threat_dist = self._threat_dist() if survivor_goal else None
+        prev_pos = self._hero_pos() if survivor_goal else None
 
         self._handle.override.pending_action = action
         self.world.tick(TICK_DELTA)
@@ -129,8 +137,9 @@ class TrustArena:
         else:
             self._mark_visited()
             reward += self._goal_progress_reward(prev_kills, prev_collected)
-            if self._survival_goal():
+            if survivor_goal:
                 reward += self._survivor_distance_reward(prev_threat_dist)
+                reward += self._survivor_parking_reward(prev_pos)
             else:
                 new_dist = self._goal_dist()
                 if prev_dist is not None and new_dist is not None:
@@ -208,6 +217,13 @@ class TrustArena:
     def _survival_goal(self) -> bool:
         return self.goal.kind == goal_rules.SURVIVE
 
+    def _hero_pos(self) -> tuple[int, int] | None:
+        hero = hero_entity(self.world, self.hero_id)
+        if hero is None:
+            return None
+        pos = hero.get_component(Position)
+        return (pos.x, pos.y)
+
     def _threat_dist(self) -> int | None:
         hero = hero_entity(self.world, self.hero_id)
         if hero is None:
@@ -219,6 +235,20 @@ class TrustArena:
         if prev_threat_dist is None or new_threat_dist is None:
             return 0.0
         return self.survivor_flee_reward * (new_threat_dist - prev_threat_dist)
+
+    def _survivor_parking_reward(self, prev_pos: tuple[int, int] | None) -> float:
+        if prev_pos is None:
+            return 0.0
+        if self._hero_pos() == prev_pos:
+            self._survivor_parking_streak += 1
+        else:
+            self._survivor_parking_streak = 0
+        if (
+            self.survivor_parking_penalty <= 0.0
+            or self._survivor_parking_streak < self.survivor_parking_turns
+        ):
+            return 0.0
+        return -self.survivor_parking_penalty
 
     def _goal_cells(self) -> list[tuple[int, int]]:
         if goal_rules.approaches_monsters(self.goal):

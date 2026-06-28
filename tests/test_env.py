@@ -77,6 +77,68 @@ async def test_survivor_distance_shaping_penalizes_approaching_monsters() -> Non
     assert approach_reward < wait_reward
 
 
+async def test_survivor_parking_penalty_starts_after_stationary_streak() -> None:
+    from dungeon.evolve.env import TrustArena
+
+    arena = TrustArena(
+        simple_arena(),
+        [],
+        Goal(name="survivor", kind=goal_rules.SURVIVE, target=10),
+        max_steps=6,
+        step_penalty=0.0,
+        survive_tick=0.0,
+        hp_coef=0.0,
+        clear_bonus=0.0,
+        survivor_flee_reward=0.0,
+        survivor_terminal_health_reward=0.0,
+        survivor_parking_penalty=0.7,
+        survivor_parking_turns=3,
+    )
+    await arena.reset()
+
+    rewards = []
+    for _ in range(3):
+        _, reward, done, _ = await arena.step(ACTION_NAMES.index("wait"))
+        rewards.append(reward)
+        assert not done
+
+    assert rewards == pytest.approx([0.0, 0.0, -0.7])
+
+
+async def test_survivor_parking_streak_resets_after_movement() -> None:
+    from dungeon.evolve.env import TrustArena
+
+    arena = TrustArena(
+        simple_arena(),
+        [],
+        Goal(name="survivor", kind=goal_rules.SURVIVE, target=10),
+        max_steps=8,
+        step_penalty=0.0,
+        survive_tick=0.0,
+        hp_coef=0.0,
+        clear_bonus=0.0,
+        survivor_flee_reward=0.0,
+        survivor_terminal_health_reward=0.0,
+        survivor_parking_penalty=0.7,
+        survivor_parking_turns=3,
+    )
+    await arena.reset()
+
+    for _ in range(2):
+        _, reward, done, _ = await arena.step(ACTION_NAMES.index("wait"))
+        assert reward == pytest.approx(0.0)
+        assert not done
+
+    _, move_reward, done, _ = await arena.step(ACTION_NAMES.index("east"))
+    assert move_reward == pytest.approx(0.0)
+    assert not done
+
+    for _ in range(2):
+        _, reward, done, _ = await arena.step(ACTION_NAMES.index("wait"))
+        assert reward == pytest.approx(0.0)
+        assert not done
+
+
 def test_reset_returns_prose_and_places_hero() -> None:
     env = DungeonEnv(simple_arena())
     obs = env.reset()
