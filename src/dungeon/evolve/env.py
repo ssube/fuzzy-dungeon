@@ -53,6 +53,8 @@ class TrustArena:
         hp_coef: float = 0.5,
         death_penalty: float = -1.0,
         clear_bonus: float = 2.0,
+        survivor_flee_reward: float = 0.1,
+        survivor_terminal_health_reward: float = 2.0,
         terminate_on_goal: bool = True,
         terminate_on_max_steps: bool = True,
     ) -> None:
@@ -69,6 +71,8 @@ class TrustArena:
         self.hp_coef = hp_coef
         self.death_penalty = death_penalty
         self.clear_bonus = clear_bonus
+        self.survivor_flee_reward = survivor_flee_reward
+        self.survivor_terminal_health_reward = survivor_terminal_health_reward
         self.terminate_on_goal = terminate_on_goal
         self.terminate_on_max_steps = terminate_on_max_steps
 
@@ -106,6 +110,7 @@ class TrustArena:
         prev_kills = self._kills()
         prev_collected = self._collected()
         prev_dist = self._goal_dist()
+        prev_threat_dist = self._threat_dist() if self._survival_goal() else None
 
         self._handle.override.pending_action = action
         self.world.tick(TICK_DELTA)
@@ -124,9 +129,12 @@ class TrustArena:
         else:
             self._mark_visited()
             reward += self._goal_progress_reward(prev_kills, prev_collected)
-            new_dist = self._goal_dist()
-            if prev_dist is not None and new_dist is not None:
-                reward += self.approach_reward * (prev_dist - new_dist)
+            if self._survival_goal():
+                reward += self._survivor_distance_reward(prev_threat_dist)
+            else:
+                new_dist = self._goal_dist()
+                if prev_dist is not None and new_dist is not None:
+                    reward += self.approach_reward * (prev_dist - new_dist)
             hp_delta = hero_hp(self.world, self.hero_id) - prev_hp
             reward += self.hp_coef * hp_delta / self._hero_max_hp
             if satisfied:
@@ -139,6 +147,13 @@ class TrustArena:
 
         if self.terminate_on_max_steps and self.steps >= self.max_steps:
             done = True
+
+        if done and alive and self._survival_goal():
+            reward += (
+                self.survivor_terminal_health_reward
+                * hero_hp(self.world, self.hero_id)
+                / self._hero_max_hp
+            )
 
         info = {
             "steps": self.steps,
@@ -189,6 +204,21 @@ class TrustArena:
         if self.goal.kind == goal_rules.LOOT:
             return self.treasure_reward * (self._collected() - prev_collected)
         return self.survive_tick  # SURVIVE: a small reward for each tick lived
+
+    def _survival_goal(self) -> bool:
+        return self.goal.kind == goal_rules.SURVIVE
+
+    def _threat_dist(self) -> int | None:
+        hero = hero_entity(self.world, self.hero_id)
+        if hero is None:
+            return None
+        return nearest_dist(hero.get_component(Position), monster_cells(self.world))
+
+    def _survivor_distance_reward(self, prev_threat_dist: int | None) -> float:
+        new_threat_dist = self._threat_dist()
+        if prev_threat_dist is None or new_threat_dist is None:
+            return 0.0
+        return self.survivor_flee_reward * (new_threat_dist - prev_threat_dist)
 
     def _goal_cells(self) -> list[tuple[int, int]]:
         if goal_rules.approaches_monsters(self.goal):

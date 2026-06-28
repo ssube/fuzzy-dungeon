@@ -92,6 +92,8 @@ def evolve(
     updates: int = 30,
     episodes_per_update: int = 6,
     policy_net: str = "mlp",
+    survivor_flee_reward: float = 0.1,
+    survivor_terminal_health_reward: float = 2.0,
     seed: int = 0,
     relics_dir: str | Path = "relics",
     log: bool = False,
@@ -127,7 +129,14 @@ def evolve(
 
         for i, goal in enumerate(goals):
             cohort_seed = seed + gen * 100 + i
-            arena = TrustArena(dungeon, lenses, goal, max_steps=max_steps)
+            arena = TrustArena(
+                dungeon,
+                lenses,
+                goal,
+                max_steps=max_steps,
+                survivor_flee_reward=survivor_flee_reward,
+                survivor_terminal_health_reward=survivor_terminal_health_reward,
+            )
             cohort = train_cohort(
                 arena,
                 dim=dim,
@@ -147,7 +156,14 @@ def evolve(
 
         fitness = pop.fitness()
         transfer = cross_goal_transfer(
-            dungeon, lenses, policies[goals[0].name], goals[-1], dim, max_steps=max_steps
+            dungeon,
+            lenses,
+            policies[goals[0].name],
+            goals[-1],
+            dim,
+            max_steps=max_steps,
+            survivor_flee_reward=survivor_flee_reward,
+            survivor_terminal_health_reward=survivor_terminal_health_reward,
         )
         pop.forget()
         pop.snapshot(f"gen_{gen}", str(relics_dir))
@@ -194,6 +210,8 @@ def evolve(
         updates=max(5, updates // 3),
         episodes_per_update=max(2, episodes_per_update // 2),
         policy_net=policy_net,
+        survivor_flee_reward=survivor_flee_reward,
+        survivor_terminal_health_reward=survivor_terminal_health_reward,
         seed=seed,
     )
     return result

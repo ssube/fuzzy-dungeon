@@ -196,6 +196,8 @@ def _evolve(args: argparse.Namespace) -> None:
         updates=args.updates,
         episodes_per_update=args.episodes_per_update,
         policy_net=args.policy_net,
+        survivor_flee_reward=args.survivor_flee_reward,
+        survivor_terminal_health_reward=args.survivor_health_bonus,
         seed=args.seed,
         relics_dir=args.relics_dir,
         log=True,
@@ -210,6 +212,8 @@ def _evolve(args: argparse.Namespace) -> None:
         result.lenses,
         goal,
         max_steps=result.max_steps,
+        survivor_flee_reward=args.survivor_flee_reward,
+        survivor_terminal_health_reward=args.survivor_health_bonus,
         terminate_on_goal=False,
         terminate_on_max_steps=False,
     )
@@ -291,6 +295,8 @@ async def _evolve_live(
             updates=args.updates,
             episodes_per_update=args.episodes_per_update,
             policy_net=args.policy_net,
+            survivor_flee_reward=args.survivor_flee_reward,
+            survivor_terminal_health_reward=args.survivor_health_bonus,
             seed=args.seed,
             relics_dir=args.relics_dir,
             log=True,
@@ -314,6 +320,8 @@ async def _evolve_live(
         result.lenses,
         goal,
         max_steps=result.max_steps,
+        survivor_flee_reward=args.survivor_flee_reward,
+        survivor_terminal_health_reward=args.survivor_health_bonus,
         terminate_on_goal=False,
         terminate_on_max_steps=False,
     )
@@ -421,6 +429,18 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         default="mlp",
         choices=POLICY_NET_CHOICES,
         help="Hero policy network architecture.",
+    )
+    evolve.add_argument(
+        "--survivor-flee-reward",
+        type=float,
+        default=0.1,
+        help="Reward per tile that a survivor increases distance from the nearest monster.",
+    )
+    evolve.add_argument(
+        "--survivor-health-bonus",
+        type=float,
+        default=2.0,
+        help="Terminal survivor reward multiplier for remaining health fraction.",
     )
     evolve.add_argument("--max-tokens", type=int, default=48, help="Prose token budget.")
     evolve.add_argument("--seed", type=int, default=0)

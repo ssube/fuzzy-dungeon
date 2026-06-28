@@ -184,7 +184,9 @@ After the loop, `ablation_sweep` reports return per channel subset.
 Reward and goals (`evolve/env.py`, `evolve/goals.py`): each goal is a concrete predicate
 (`kill≥k`/`loot≥m`/`survive≥T`) checked against the per-hero ledgers + alive state; the `TrustArena`
 shapes reward toward the goal's objective with a terminal clear bonus, and tracks visited cells for
-the heatmap deposit.
+the heatmap deposit. Survivors are shaped away from monsters and can receive a terminal remaining-HP
+bonus (`--survivor-flee-reward`, `--survivor-health-bonus`) so survival does not collapse into
+slayer-like hallway rushing.
 
 ## 7. Persistence & replay (recreate, don't store)
 
