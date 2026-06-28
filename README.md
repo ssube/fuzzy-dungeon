@@ -52,7 +52,7 @@ streams that hero to the same viewer, **looping episodes continuously**; the HUD
 per-channel trust and the traversal heatmap overlay:
 
 ```bash
-uv run dungeon-watch --goal looter --layers text,colormap,depth,heatmap   # bridge on :8765
+uv run dungeon-watch --goal looter --layers text,indexed,purpose,depth,heatmap    # bridge on :8765
 cd viewer && npm run dev                                                   # open the URL
 ```
 
@@ -95,6 +95,6 @@ uv run pyright src tests
 ## Not yet built (later phases)
 
 RL agents, trust-weighted conveyor fitness, the prose conveyor wired into the loop, the
-image-layer stack (color-index/depth/heatmap, ComfyUI diffusion), and the adversarial
+image-layer stack (color-index/indexed/purpose/depth/heatmap, ComfyUI diffusion), and the adversarial
 hero-vs-monster variant. The `conveyor/` package ships the prose interface plus Ollama
 and OpenRouter adapters as scaffolding for Phase 1.

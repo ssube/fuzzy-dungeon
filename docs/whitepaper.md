@@ -10,8 +10,9 @@ by any reconstruction or task loss of its own, but by **how useful its output is
 population of agents pursuing different, sometimes opposing goals**. We instantiate this in a
 Dungeon-Keeper-shaped world built on an Entity-Component-System (ECS): scripted and reinforcement-
 learning heroes perceive the world only through conveyors that re-express ground-truth state into a
-chosen modality (keyword text, JSON, natural-language prose, a color-index map, a depth field, a
-stigmergic traversal heatmap, and — as a planned rung — a diffused image). Each agent learns a
+chosen modality (keyword text, JSON, natural-language prose, a color-index map, an integer
+surroundings map, a purpose mask, a depth field, a stigmergic traversal heatmap, and — as a planned
+rung — a diffused image). Each agent learns a
 **trust** distribution over the available conveyors as part of its policy; a conveyor's fitness is
 the trust-weighted return it earned across the agent population, `F_j = Σ_i w_ij · R_i`. We
 formalize every channel as a **fallible lens** whose genome encodes its *bandwidth and fidelity*
@@ -93,7 +94,7 @@ differ only in their renderer and in the genome's degrees of freedom:
 | Family | Channel(s) | Genome (bandwidth/fidelity) | Renderer |
 | --- | --- | --- | --- |
 | Text | `text` (keyword word-list), `json` (raw slice), `prose` (natural language) | emphasis over kinds, perception radius, entity cap, token budget; `modality` selects the rung | gather an emphasis-prioritized slice of nearby entities; render to keywords, JSON, or — for `prose` — feed the slice to a language model |
-| Vision | `colormap` (top-down segmentation), `depth` (distance-to-wall) | a *shader chain*: blur σ, border mask, bit-depth; egocentric crop size | rasterize an egocentric crop from ground truth, then apply the shaders |
+| Vision | `colormap` (top-down segmentation), `indexed` (integer surroundings), `purpose` (blocking/interactive/danger/loot), `depth` (distance-to-wall) | a *shader chain*: blur σ, border mask, bit-depth; egocentric crop size | rasterize an egocentric crop from ground truth, then apply the shaders where applicable |
 | Memory | `heatmap` (success-weighted traversal map) | decay rate, blur, noise; crop size | read the shared map (§6), degrade by the genome |
 
 Three properties follow from this uniformity:
@@ -148,7 +149,7 @@ REINFORCE. For agent `i` with episodic return `R_i` and trust `w_i`, the policy 
 reward). Reward is **goal-conditioned**: each agent `Wants` a concrete, query-answerable goal —
 `kill ≥ k`, `loot ≥ m`, or `survive ≥ T` — with shaping toward that goal's objective and a terminal
 bonus when its predicate is satisfied. The agent observation head matches the channel modalities
-(text encoder for `text`/`json`/`prose`; CV heads for `colormap`/`depth`/`heatmap`).
+(text encoder for `text`/`json`/`prose`; CV heads for `colormap`/`indexed`/`purpose`/`depth`/`heatmap`).
 
 **Outer loop (slow).** Conveyor fitness aggregates trust-weighted success across the heterogeneous
 agent set,

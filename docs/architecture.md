@@ -108,7 +108,7 @@ satisfies a tiny protocol:
 class Lens(Protocol):
     name: str          # the channel key == the conveyor entity id (str)
     kind: str          # "text" | "image"
-    modality: str      # text|json|prose|colormap|depth|heatmap
+    modality: str      # text|json|prose|colormap|indexed|purpose|depth|heatmap
     out_channels: int  # CNN in-channels for image lenses (0 for text)
     async def produce(self, world, dungeon, hero_id) -> str | np.ndarray: ...
 ```
@@ -119,9 +119,12 @@ Three implementations:
   and renders it to the gene's `modality`: `text` (keyword word-list, `as_text`), `json`
   (`as_json`), or `prose` (await `adapter.complete(...)` — a language model over the same slice).
   Prose is the only async/expensive path; it is memoized by `CachingAdapter`.
-- **`VisionLens`** — renders `colormap` (`render/layers.color_index_map`) or `depth`
-  (`render/depth.depth_crop`) as an egocentric `K×K` crop, then applies the `LensGene`'s shader
-  chain (`render/shaders.chain_from_gene`). Output is channel-last `[K, K, C]`.
+- **`VisionLens`** — renders `colormap` (`render/layers.color_index_map`), `indexed`
+  (`render/layers.indexed_map`), `purpose` (`render/layers.purpose_map`), or `depth`
+  (`render/depth.depth_crop`) as an egocentric `K×K` crop. The categorical `indexed` layer stays
+  integer-valued, `purpose` is a binary semantic mask (`blocking`, `interactive`, `danger`,
+  `loot`), and the other vision layers apply the `LensGene`'s shader chain
+  (`render/shaders.chain_from_gene`). Output is channel-last `[K, K, C]`.
 - **`MemoryLens`** — crops the shared `TraversalMap` egocentrically and degrades it by the
   `MemoryGene` (`render/heatmap.heatmap_crop` with blur/noise). Output `[K, K, 1]`.
 
@@ -147,7 +150,7 @@ All genes are frozen components; all factories and mutations live in `conveyor/g
 | Gene | Fields (the bandwidth/fidelity) | `random_*` | `mutate_*` |
 | --- | --- | --- | --- |
 | `ConveyorGene` (text) | `emphasis=(monster,treasure,hero)`, `radius`, `max_entities`, `modality` | `random_gene(rng, modality)` | `mutate_gene` (gaussian emphasis, ±1 caps; modality preserved) |
-| `LensGene` (vision) | `modality` (colormap/depth), `blur`, `mask`, `bit_depth`, `crop` | `random_lens_gene(rng, modality)` | `mutate_lens_gene` (gaussian blur/mask, step bit-depth/crop) |
+| `LensGene` (vision) | `modality` (colormap/indexed/purpose/depth), `blur`, `mask`, `bit_depth`, `crop` | `random_lens_gene(rng, modality)` | `mutate_lens_gene` (gaussian blur/mask, step bit-depth/crop; indexed/purpose preserve their configured crops) |
 | `MemoryGene` (memory) | `decay`, `blur`, `noise`, `crop` | `random_memory_gene(rng)` | `mutate_memory_gene` |
 
 Legal ranges are module constants (`RADIUS_RANGE`, `EMPHASIS_RANGE`, `BLUR_RANGE`, `MASK_RANGE`,
@@ -187,9 +190,9 @@ Reward and goals (`evolve/env.py`, `evolve/goals.py`): each goal is a concrete p
 shapes reward toward the goal's objective with a terminal clear bonus, and tracks visited cells for
 the heatmap deposit. Survivors are shaped away from monsters and can receive a terminal remaining-HP
 bonus (`--survivor-flee-reward`, `--survivor-health-bonus`) so survival does not collapse into
-slayer-like hallway rushing. They can also be penalized for parking with
-`--survivor-parking-penalty`, which starts after a same-cell streak reaches
-`--survivor-parking-turns` stationary ticks.
+slayer-like hallway rushing. Any learned hero can also be penalized for parking with
+`--parking-penalty`, which starts after a same-cell streak reaches `--parking-turns`
+stationary ticks.
 
 ## 7. Persistence & replay (recreate, don't store)
 
@@ -259,7 +262,7 @@ world `(x, z=y)`.
 uv run dungeon                          # the sim + websocket bridge (viewer connects)
 uv run dungeon-train                    # Phase-1 single-conveyor REINFORCE
 uv run dungeon-evolve --generations 5 --pop 8 \
-    --layers text,prose,colormap,depth,heatmap --llm-backend fake
+    --layers text,prose,colormap,indexed,purpose,depth,heatmap --llm-backend fake
                                         # the two coupled loops; one relic per generation
 
 uv run pytest                           # behavior tests (Playwright screenshot tests auto-skip
