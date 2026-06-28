@@ -22,6 +22,7 @@ def test_palette_matches_viewer_colors() -> None:
     assert palette.RGB["hero"] == (0x4F, 0x9D, 0xFF)
     assert palette.RGB["monster"] == (0xFF, 0x5A, 0x5A)
     assert palette.RGB["treasure"] == (0xFF, 0xD2, 0x4A)
+    assert palette.RGB["door"] == (0x23, 0xD6, 0xC8)
     assert palette.INDEX["floor"] == 0 and palette.INDEX["wall"] == 1
 
 

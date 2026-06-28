@@ -22,7 +22,7 @@ const KIND_COLOR: Record<KindName, number> = {
   hero: 0x4f9dff,
   monster: 0xff5a5a,
   treasure: 0xffd24a,
-  door: 0x9b6b3a,
+  door: 0x23d6c8,
   other: 0x888888,
 };
 
