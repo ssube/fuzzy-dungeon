@@ -55,6 +55,48 @@ def _add_demo_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--outcomes", default="outcomes.json", help="Path for the outcome log.")
 
 
+def _add_training_agent_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--rl-heroes",
+        type=int,
+        default=1,
+        help=(
+            "Number of heroes controlled by the learned policy. Multiple heroes share the same "
+            "policy action each step."
+        ),
+    )
+    p.add_argument(
+        "--scripted-heroes",
+        type=int,
+        default=0,
+        help="Number of extra scripted hero allies to keep in training arenas.",
+    )
+
+
+def _non_negative_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be non-negative")
+    return parsed
+
+
+def _positive_odd_int(value: str) -> int:
+    parsed = int(value)
+    if parsed <= 0 or parsed % 2 == 0:
+        raise argparse.ArgumentTypeError("must be a positive odd integer")
+    return parsed
+
+
+def _goal_counts(args: argparse.Namespace) -> dict[str, int]:
+    from dungeon.evolve import goals as goal_rules
+
+    return {
+        goal_rules.KILL: args.slayers,
+        goal_rules.LOOT: args.looters,
+        goal_rules.SURVIVE: args.survivors,
+    }
+
+
 def _play(
     driver: Driver,
     dungeon: DungeonMap,
@@ -157,7 +199,13 @@ def _train(args: argparse.Namespace) -> None:
     dungeon = load_map_file(args.map) if args.map else _learned_default_dungeon()
     conveyor = TemplateProseConveyor(max_tokens=args.max_tokens)
     result = train(
-        DungeonEnv(dungeon, conveyor, max_steps=args.max_steps),
+        DungeonEnv(
+            dungeon,
+            conveyor,
+            max_steps=args.max_steps,
+            n_rl_heroes=args.rl_heroes,
+            n_scripted_heroes=args.scripted_heroes,
+        ),
         dim=args.dim,
         updates=args.updates,
         episodes_per_update=args.episodes_per_update,
@@ -172,7 +220,13 @@ def _train(args: argparse.Namespace) -> None:
     last = result.returns[-1] if result.returns else 0.0
     print(f"Trained: mean return {first:+.3f} -> {last:+.3f} (improved: {result.improved})")
 
-    play_env = DungeonEnv(dungeon, conveyor, max_steps=args.max_steps)
+    play_env = DungeonEnv(
+        dungeon,
+        conveyor,
+        max_steps=args.max_steps,
+        n_rl_heroes=args.rl_heroes,
+        n_scripted_heroes=args.scripted_heroes,
+    )
     driver = PolicyDriver(play_env, result.policy, args.dim)
     _play(driver, dungeon, args, relic_name="gen_0")
 
@@ -197,6 +251,8 @@ def _evolve(args: argparse.Namespace) -> None:
         llm_backend=args.llm_backend,
         model=args.model,
         n_vision_per_modality=args.n_vision,
+        indexed_size=args.indexed_size,
+        purpose_size=args.purpose_size,
         max_steps=args.max_steps,
         max_tokens=args.max_tokens,
         dim=args.dim,
@@ -205,8 +261,11 @@ def _evolve(args: argparse.Namespace) -> None:
         policy_net=args.policy_net,
         survivor_flee_reward=args.survivor_flee_reward,
         survivor_terminal_health_reward=args.survivor_health_bonus,
-        survivor_parking_penalty=args.survivor_parking_penalty,
-        survivor_parking_turns=args.survivor_parking_turns,
+        parking_penalty=args.parking_penalty,
+        parking_turns=args.parking_turns,
+        n_rl_heroes=args.rl_heroes,
+        n_scripted_heroes=args.scripted_heroes,
+        goal_counts=_goal_counts(args),
         seed=args.seed,
         relics_dir=args.relics_dir,
         log=True,
@@ -223,8 +282,10 @@ def _evolve(args: argparse.Namespace) -> None:
         max_steps=result.max_steps,
         survivor_flee_reward=args.survivor_flee_reward,
         survivor_terminal_health_reward=args.survivor_health_bonus,
-        survivor_parking_penalty=args.survivor_parking_penalty,
-        survivor_parking_turns=args.survivor_parking_turns,
+        parking_penalty=args.parking_penalty,
+        parking_turns=args.parking_turns,
+        n_rl_heroes=args.rl_heroes,
+        n_scripted_heroes=args.scripted_heroes,
         terminate_on_goal=False,
         terminate_on_max_steps=False,
     )
@@ -300,6 +361,8 @@ async def _evolve_live(
             llm_backend=args.llm_backend,
             model=args.model,
             n_vision_per_modality=args.n_vision,
+            indexed_size=args.indexed_size,
+            purpose_size=args.purpose_size,
             max_steps=args.max_steps,
             max_tokens=args.max_tokens,
             dim=args.dim,
@@ -308,8 +371,11 @@ async def _evolve_live(
             policy_net=args.policy_net,
             survivor_flee_reward=args.survivor_flee_reward,
             survivor_terminal_health_reward=args.survivor_health_bonus,
-            survivor_parking_penalty=args.survivor_parking_penalty,
-            survivor_parking_turns=args.survivor_parking_turns,
+            parking_penalty=args.parking_penalty,
+            parking_turns=args.parking_turns,
+            n_rl_heroes=args.rl_heroes,
+            n_scripted_heroes=args.scripted_heroes,
+            goal_counts=_goal_counts(args),
             seed=args.seed,
             relics_dir=args.relics_dir,
             log=True,
@@ -335,8 +401,10 @@ async def _evolve_live(
         max_steps=result.max_steps,
         survivor_flee_reward=args.survivor_flee_reward,
         survivor_terminal_health_reward=args.survivor_health_bonus,
-        survivor_parking_penalty=args.survivor_parking_penalty,
-        survivor_parking_turns=args.survivor_parking_turns,
+        parking_penalty=args.parking_penalty,
+        parking_turns=args.parking_turns,
+        n_rl_heroes=args.rl_heroes,
+        n_scripted_heroes=args.scripted_heroes,
         terminate_on_goal=False,
         terminate_on_max_steps=False,
     )
@@ -427,6 +495,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     train.add_argument("--gamma", type=float, default=0.99)
     train.add_argument("--entropy", type=float, default=0.01)
     train.add_argument("--seed", type=int, default=0)
+    _add_training_agent_args(train)
     _add_demo_args(train)
     train.set_defaults(func=_train)
 
@@ -437,7 +506,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     evolve.add_argument(
         "--layers",
         default="text",
-        help="Active channels: text,json,prose,colormap,depth,heatmap.",
+        help="Active channels: text,json,prose,colormap,indexed,purpose,depth,heatmap.",
     )
     evolve.add_argument(
         "--llm-backend", default="fake", choices=("fake", "ollama", "openrouter"),
@@ -445,6 +514,18 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     evolve.add_argument("--model", default="", help="LLM model name for the prose backend.")
     evolve.add_argument("--n-vision", type=int, default=1, help="Vision conveyors per modality.")
+    evolve.add_argument(
+        "--indexed-size",
+        type=_positive_odd_int,
+        default=7,
+        help="NxN crop size for the indexed integer image layer.",
+    )
+    evolve.add_argument(
+        "--purpose-size",
+        type=_positive_odd_int,
+        default=7,
+        help="NxN crop size for the purpose image layer.",
+    )
     evolve.add_argument("--updates", type=int, default=30, help="Inner-loop updates per cohort.")
     evolve.add_argument("--episodes-per-update", type=int, default=6)
     evolve.add_argument("--max-steps", type=int, default=60)
@@ -470,19 +551,42 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="Terminal survivor reward multiplier for remaining health fraction.",
     )
     evolve.add_argument(
+        "--parking-penalty",
         "--survivor-parking-penalty",
         type=float,
+        dest="parking_penalty",
         default=0.0,
-        help="Penalty applied when a survivor repeatedly ends ticks on the same cell.",
+        help="Penalty applied when the learned hero repeatedly ends ticks on the same cell.",
     )
     evolve.add_argument(
+        "--parking-turns",
         "--survivor-parking-turns",
         type=int,
+        dest="parking_turns",
         default=3,
-        help="Stationary tick streak before the survivor parking penalty starts.",
+        help="Stationary tick streak before the parking penalty starts.",
     )
     evolve.add_argument("--max-tokens", type=int, default=48, help="Prose token budget.")
     evolve.add_argument("--seed", type=int, default=0)
+    evolve.add_argument(
+        "--slayers",
+        type=_non_negative_int,
+        default=1,
+        help="Number of kill-goal cohorts to train per generation.",
+    )
+    evolve.add_argument(
+        "--looters",
+        type=_non_negative_int,
+        default=1,
+        help="Number of loot-goal cohorts to train per generation.",
+    )
+    evolve.add_argument(
+        "--survivors",
+        type=_non_negative_int,
+        default=1,
+        help="Number of survival-goal cohorts to train per generation; use 0 to disable.",
+    )
+    _add_training_agent_args(evolve)
     evolve.add_argument("--loop", action="store_true", help="Keep playing the best hero forever.")
     evolve.add_argument("--show-episodes", type=int, default=1, help="Showcase episodes to play.")
     _add_demo_args(evolve)

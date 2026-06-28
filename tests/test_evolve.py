@@ -6,8 +6,11 @@ and each generation produces fitness/return/trust/transfer instrumentation — n
 particular emergent outcome.
 """
 
+import pytest
+
 from dungeon.components import LensGene, MemoryGene, TraversalMap
 from dungeon.conveyor.genome import BIT_DEPTH_CHOICES, CROP_CHOICES, DECAY_RANGE
+from dungeon.evolve import goals as goal_rules
 from dungeon.evolve.outer import evolve
 from dungeon.evolve.population import load_generation
 from relics import list_relics
@@ -44,6 +47,42 @@ def test_evolution_runs_and_snapshots_each_generation(tmp_path) -> None:
         assert all(len(w) == pop_size for w in stat.channel_trust.values())
         assert isinstance(stat.transfer, float)
         assert set(stat.seeds) == {"slayer", "looter", "survivor"}
+
+
+def test_evolution_can_disable_survivor_cohorts(tmp_path) -> None:
+    result = evolve(
+        generations=1,
+        pop_size=2,
+        max_steps=10,
+        dim=32,
+        updates=1,
+        episodes_per_update=1,
+        goal_counts={goal_rules.KILL: 1, goal_rules.LOOT: 1, goal_rules.SURVIVE: 0},
+        seed=0,
+        relics_dir=str(tmp_path),
+        log=False,
+    )
+
+    stat = result.stats[-1]
+    assert set(stat.returns) == {"slayer", "looter"}
+    assert set(stat.channel_trust) == {"slayer", "looter"}
+    assert [goal.name for goal in result.goals] == ["slayer", "looter"]
+
+
+def test_evolution_requires_at_least_one_goal(tmp_path) -> None:
+    with pytest.raises(ValueError, match="at least one goal"):
+        evolve(
+            generations=1,
+            pop_size=2,
+            max_steps=10,
+            dim=32,
+            updates=1,
+            episodes_per_update=1,
+            goal_counts={goal_rules.KILL: 0, goal_rules.LOOT: 0, goal_rules.SURVIVE: 0},
+            seed=0,
+            relics_dir=str(tmp_path),
+            log=False,
+        )
 
 
 def test_multimodal_stack_evolves_vision_and_memory_lenses(tmp_path) -> None:

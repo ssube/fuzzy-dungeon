@@ -1,14 +1,15 @@
-"""A single-agent RL environment wrapping the Phase 0 ECS dungeon.
+"""RL environments wrapping the Phase 0 ECS dungeon.
 
-One learning hero is driven by a policy; everything else (monsters) keeps running
-the scripted AI. The hero observes **only** the conveyor's prose — never raw ECS
-state — which is the whole point of the lens. Reward is computed from ground truth
-(reward is part of the environment, not the observation).
+One policy-controlled hero is the rewarded/observed learner. Training arenas can keep additional
+policy-controlled heroes, which share the same action, and/or scripted hero allies; monsters keep
+running the scripted AI. The learner observes **only** the conveyor's prose — never raw ECS state —
+which is the whole point of the lens. Reward is computed from ground truth (reward is part of the
+environment, not the observation).
 
 Stepping reuses the real tick pipeline so deaths are handled by the existing death
 observer. A small :class:`RLOverrideSystem` slots between the scripted AI and
-movement (``AFTER`` AI, ``BEFORE`` movement) and overwrites just the learning
-hero's intent with the chosen action.
+movement (``AFTER`` AI, ``BEFORE`` movement) and overwrites selected heroes'
+intents with the chosen action.
 
 The arena-construction and world-query helpers below are shared with the Phase 2
 trust arena (:mod:`dungeon.evolve.env`); :class:`DungeonEnv` is the Phase 1 caller.
@@ -55,12 +56,13 @@ N_ACTIONS = len(ACTIONS)
 
 
 class RLOverrideSystem(System):
-    """Overwrite the learning hero's intent with the policy's chosen action."""
+    """Overwrite selected heroes' intents with the policy's chosen action."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.hero_id: EntityId | None = None
+        self.hero_ids: set[EntityId] = set()
         self.pending_action: int = 0
+        self.pending_actions: dict[EntityId, int] = {}
 
     def deps(self) -> dict:
         return {RunOrder.AFTER: [ScriptedAISystem], RunOrder.BEFORE: [DoorOpenSystem]}
@@ -70,9 +72,9 @@ class RLOverrideSystem(System):
 
     def process(self, entities: list[Entity], components: list, delta: float) -> None:
         for entity in entities:
-            if entity.id == self.hero_id:
-                replace_component(entity, ACTIONS[self.pending_action])
-                return
+            if entity.id in self.hero_ids:
+                action = self.pending_actions.get(entity.id, self.pending_action)
+                replace_component(entity, ACTIONS[action])
 
 
 # --- shared arena machinery (used by DungeonEnv and the Phase 2 trust arena) ----------
@@ -86,15 +88,44 @@ class ArenaHandle:
     outcome: OutcomeLog
     override: RLOverrideSystem
     hero_id: EntityId
+    rl_hero_ids: tuple[EntityId, ...]
+    scripted_hero_ids: tuple[EntityId, ...]
     hero_key: str
     hero_max_hp: int
 
 
-def build_arena(dungeon: DungeonMap) -> ArenaHandle:
-    """Build a fresh world with the real tick pipeline and the policy override slotted in."""
+def _hero_sort_key(entity: Entity) -> tuple[int, int, str]:
+    pos = entity.get_component(Position)
+    return (pos.y, pos.x, str(entity.id))
+
+
+def build_arena(
+    dungeon: DungeonMap,
+    *,
+    n_rl_heroes: int = 1,
+    n_scripted_heroes: int | None = None,
+) -> ArenaHandle:
+    """Build a fresh world, removing surplus heroes at the entity level before systems attach."""
+    if n_rl_heroes < 1:
+        raise ValueError("n_rl_heroes must be at least 1")
+    if n_scripted_heroes is not None and n_scripted_heroes < 0:
+        raise ValueError("n_scripted_heroes must be non-negative")
 
     world = World()
     populate_world(world, dungeon)
+    heroes = sorted(world.query().with_all([Hero, Position]).execute_entities(), key=_hero_sort_key)
+    if len(heroes) < n_rl_heroes:
+        raise ValueError(f"requested {n_rl_heroes} RL heroes, but map only has {len(heroes)}")
+    rl_heroes = heroes[:n_rl_heroes]
+    scripted_pool = heroes[n_rl_heroes:]
+    scripted_heroes = (
+        scripted_pool if n_scripted_heroes is None else scripted_pool[:n_scripted_heroes]
+    )
+    keep_ids = {hero.id for hero in [*rl_heroes, *scripted_heroes]}
+    for hero in heroes:
+        if hero.id not in keep_ids:
+            world.remove(hero)
+
     attach_position_index(world, dungeon.width, dungeon.height)
     grid = build_grid(dungeon)
 
@@ -108,13 +139,15 @@ def build_arena(dungeon: DungeonMap) -> ArenaHandle:
     world.register_system(LootSystem(outcome))
     world.observe(make_death_observer(outcome, Clock()))
 
-    hero = next(world.query().with_all([Hero]).execute_entities())
-    override.hero_id = hero.id
+    hero = rl_heroes[0]
+    override.hero_ids = {controlled.id for controlled in rl_heroes}
     return ArenaHandle(
         world=world,
         outcome=outcome,
         override=override,
         hero_id=hero.id,
+        rl_hero_ids=tuple(controlled.id for controlled in rl_heroes),
+        scripted_hero_ids=tuple(scripted.id for scripted in scripted_heroes),
         hero_key=str(hero.id),
         hero_max_hp=hero.get_component(Health).maximum,
     )
@@ -170,7 +203,7 @@ def simple_arena() -> DungeonMap:
 
 
 class DungeonEnv:
-    """Gym-style single-hero environment over the ECS. Observations are prose."""
+    """Gym-style environment over the ECS. The first RL hero is observed and rewarded."""
 
     def __init__(
         self,
@@ -185,6 +218,8 @@ class DungeonEnv:
         hp_coef: float = 0.5,
         death_penalty: float = -1.0,
         clear_bonus: float = 2.0,
+        n_rl_heroes: int = 1,
+        n_scripted_heroes: int | None = 0,
     ) -> None:
         self.dungeon = dungeon
         self.conveyor = conveyor or TemplateProseConveyor()
@@ -196,11 +231,14 @@ class DungeonEnv:
         self.hp_coef = hp_coef
         self.death_penalty = death_penalty
         self.clear_bonus = clear_bonus
+        self.n_rl_heroes = n_rl_heroes
+        self.n_scripted_heroes = n_scripted_heroes
 
         self.world: World
         self.outcome: OutcomeLog
         self._override: RLOverrideSystem
         self.hero_id: EntityId
+        self.rl_hero_ids: tuple[EntityId, ...]
         self._hero_key: str
         self._hero_max_hp: int
         self.steps: int = 0
@@ -208,23 +246,40 @@ class DungeonEnv:
     # --- lifecycle ---------------------------------------------------------
 
     def reset(self) -> str:
-        arena = build_arena(self.dungeon)
+        arena = build_arena(
+            self.dungeon,
+            n_rl_heroes=self.n_rl_heroes,
+            n_scripted_heroes=self.n_scripted_heroes,
+        )
         self.world = arena.world
         self.outcome = arena.outcome
         self._override = arena.override
         self.hero_id = arena.hero_id
+        self.rl_hero_ids = arena.rl_hero_ids
         self._hero_key = arena.hero_key
         self._hero_max_hp = arena.hero_max_hp
         self.steps = 0
         return self._obs()
 
+    def reset_all(self) -> dict[EntityId, str]:
+        self.reset()
+        return self._all_obs()
+
     def step(self, action: int) -> tuple[str, float, bool, dict[str, Any]]:
+        obs, reward, done, info = self.step_many({self.hero_id: action})
+        return obs.get(self.hero_id, ""), reward, done, info
+
+    def step_many(
+        self, actions: dict[EntityId, int]
+    ) -> tuple[dict[EntityId, str], float, bool, dict[str, Any]]:
         prev_hp = self._hero_hp()
         prev_kills = self.outcome.kills.get(self._hero_key, 0)
         prev_treasure = self.outcome.treasure.get(self._hero_key, 0)
         prev_dist = self._nearest_objective_dist()
 
-        self._override.pending_action = action
+        self._override.pending_actions = {
+            hero_id: action for hero_id, action in actions.items() if hero_id in self.rl_hero_ids
+        }
         self.world.tick(TICK_DELTA)
         self.steps += 1
 
@@ -251,13 +306,20 @@ class DungeonEnv:
             done = True
 
         info = {"steps": self.steps, "cleared": self._cleared(), "alive": self._hero_alive()}
-        obs = "" if done else self._obs()
+        obs = {} if done else self._all_obs()
         return obs, reward, done, info
 
     # --- helpers -----------------------------------------------------------
 
     def _obs(self) -> str:
         return self.conveyor.render(self.world, self.hero_id)
+
+    def _all_obs(self) -> dict[EntityId, str]:
+        return {
+            hero_id: self.conveyor.render(self.world, hero_id)
+            for hero_id in self.rl_hero_ids
+            if hero_alive(self.world, hero_id)
+        }
 
     def _hero_alive(self) -> bool:
         return hero_alive(self.world, self.hero_id)

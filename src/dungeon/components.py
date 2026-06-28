@@ -147,8 +147,9 @@ class LensGene(Component):
     """The genome of a *vision* conveyor — the bandwidth/fidelity of an image lens.
 
     Presence marks a vision conveyor (kind-by-component, like :class:`ConveyorGene` for prose).
-    ``modality`` names the base render it shades (``"colormap"`` or ``"depth"``); the rest is the
-    lens's fidelity knob — a deterministic post-process applied before the agent's CV head:
+    ``modality`` names the base render it shades (``"colormap"``, ``"indexed"``, ``"purpose"``,
+    or ``"depth"``);
+    the rest is the lens's fidelity knob — a deterministic post-process applied before the CV head:
     ``blur`` (gaussian sigma; 0 = sharp), ``mask`` (fraction of the frame border occluded; 0 =
     none), ``bit_depth`` (quantization levels; lower = coarser), ``crop`` (egocentric window K).
     Vision is *fallible*: a high-blur, low-bit, masked lens conveys less, so the agent must learn

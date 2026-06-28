@@ -190,19 +190,29 @@ def _step_choice(value: int, choices: tuple[int, ...], rng: random.Random) -> in
     return choices[idx]
 
 
-def random_lens_gene(rng: random.Random, modality: str) -> LensGene:
+def random_lens_gene(rng: random.Random, modality: str, *, crop: int | None = None) -> LensGene:
     """Seed a vision lens: random blur/mask/bit-depth/crop — its bandwidth/fidelity."""
+    if modality in {"indexed", "purpose"}:
+        return LensGene(
+            modality=modality,
+            blur=0.0,
+            mask=0.0,
+            bit_depth=256,
+            crop=crop if crop is not None else rng.choice(CROP_CHOICES),
+        )
     return LensGene(
         modality=modality,
         blur=rng.uniform(*BLUR_RANGE),
         mask=rng.uniform(*MASK_RANGE),
         bit_depth=rng.choice(BIT_DEPTH_CHOICES),
-        crop=rng.choice(CROP_CHOICES),
+        crop=crop if crop is not None else rng.choice(CROP_CHOICES),
     )
 
 
 def mutate_lens_gene(gene: LensGene, rng: random.Random, *, scale: float = 0.4) -> LensGene:
     """Jitter the vision lens's fidelity; the modality (lens type) is preserved."""
+    if gene.modality in {"indexed", "purpose"}:
+        return gene
     return LensGene(
         modality=gene.modality,
         blur=_clamp(gene.blur + rng.gauss(0.0, scale), *BLUR_RANGE),

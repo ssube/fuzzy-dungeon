@@ -11,7 +11,7 @@ not targeted.
 
 import json
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -69,7 +69,7 @@ def _ablation_stacks(layers: tuple[str, ...]) -> list[tuple[str, set[str]]]:
     active = set(layers)
     text_mods = active & {"text", "json", "prose"}
     stacks: list[tuple[str, set[str]]] = [("text", text_mods)]
-    for m in ("colormap", "depth", "heatmap"):
+    for m in ("colormap", "indexed", "purpose", "depth", "heatmap"):
         if m in active:
             stacks.append((f"+{m}", text_mods | {m}))
     stacks.append(("all", active))
@@ -85,6 +85,8 @@ def evolve(
     llm_backend: str = "fake",
     model: str = "",
     n_vision_per_modality: int = 1,
+    indexed_size: int = 7,
+    purpose_size: int = 7,
     deposit_rollouts: int = 3,
     max_steps: int = 60,
     max_tokens: int = 48,
@@ -94,8 +96,11 @@ def evolve(
     policy_net: str = "mlp",
     survivor_flee_reward: float = 0.1,
     survivor_terminal_health_reward: float = 2.0,
-    survivor_parking_penalty: float = 0.0,
-    survivor_parking_turns: int = 3,
+    parking_penalty: float = 0.0,
+    parking_turns: int = 3,
+    n_rl_heroes: int = 1,
+    n_scripted_heroes: int | None = 0,
+    goal_counts: Mapping[str, int] | None = None,
     seed: int = 0,
     relics_dir: str | Path = "relics",
     log: bool = False,
@@ -105,7 +110,9 @@ def evolve(
     dungeon = dungeon or simple_arena()
     n_monsters = len(dungeon.spawns.get("monsters", []))
     n_treasure = len(dungeon.spawns.get("treasure", []))
-    goals = default_goals(n_monsters, n_treasure, max_steps)
+    goals = default_goals(n_monsters, n_treasure, max_steps, counts=goal_counts)
+    if not goals:
+        raise ValueError("at least one goal cohort is required")
     adapter = make_adapter(llm_backend)
 
     pop = Population.seed(
@@ -116,6 +123,8 @@ def evolve(
         height=dungeon.height,
         layers=layers,
         n_vision_per_modality=n_vision_per_modality,
+        indexed_size=indexed_size,
+        purpose_size=purpose_size,
         max_tokens=max_tokens,
         model=model,
     )
@@ -138,8 +147,10 @@ def evolve(
                 max_steps=max_steps,
                 survivor_flee_reward=survivor_flee_reward,
                 survivor_terminal_health_reward=survivor_terminal_health_reward,
-                survivor_parking_penalty=survivor_parking_penalty,
-                survivor_parking_turns=survivor_parking_turns,
+                parking_penalty=parking_penalty,
+                parking_turns=parking_turns,
+                n_rl_heroes=n_rl_heroes,
+                n_scripted_heroes=n_scripted_heroes,
             )
             cohort = train_cohort(
                 arena,
@@ -168,8 +179,10 @@ def evolve(
             max_steps=max_steps,
             survivor_flee_reward=survivor_flee_reward,
             survivor_terminal_health_reward=survivor_terminal_health_reward,
-            survivor_parking_penalty=survivor_parking_penalty,
-            survivor_parking_turns=survivor_parking_turns,
+            parking_penalty=parking_penalty,
+            parking_turns=parking_turns,
+            n_rl_heroes=n_rl_heroes,
+            n_scripted_heroes=n_scripted_heroes,
         )
         pop.forget()
         pop.snapshot(f"gen_{gen}", str(relics_dir))
@@ -218,8 +231,10 @@ def evolve(
         policy_net=policy_net,
         survivor_flee_reward=survivor_flee_reward,
         survivor_terminal_health_reward=survivor_terminal_health_reward,
-        survivor_parking_penalty=survivor_parking_penalty,
-        survivor_parking_turns=survivor_parking_turns,
+        parking_penalty=parking_penalty,
+        parking_turns=parking_turns,
+        n_rl_heroes=n_rl_heroes,
+        n_scripted_heroes=n_scripted_heroes,
         seed=seed,
     )
     return result

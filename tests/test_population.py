@@ -2,7 +2,7 @@
 
 import random
 
-from dungeon.components import CohortReturn, ConveyorGene
+from dungeon.components import CohortReturn, ConveyorGene, LensGene
 from dungeon.edges import Trusts
 from dungeon.evolve.goals import default_goals
 from dungeon.evolve.population import Population, load_generation
@@ -70,3 +70,45 @@ def test_snapshot_round_trips_genes_and_edges(tmp_path) -> None:
     delegate = next(world.query().with_all([CohortReturn]).execute_entities())
     assert delegate.get_component(CohortReturn).value == 3.14
     assert len(delegate.get_relationships(Trusts)) == 3
+
+
+def test_indexed_layer_uses_configured_crop_size() -> None:
+    goals = default_goals(2, 1, 30)
+    pop = Population.seed(
+        pop_size=1,
+        goals=goals,
+        rng=random.Random(0),
+        width=12,
+        height=8,
+        layers=("indexed",),
+        indexed_size=11,
+    )
+
+    genes = [
+        pop.world.get_entity(entity_id).get_component(LensGene)
+        for entity_id in pop.vision_ids
+    ]
+    assert len(genes) == 1
+    assert genes[0].modality == "indexed"
+    assert genes[0].crop == 11
+
+
+def test_purpose_layer_uses_configured_crop_size() -> None:
+    goals = default_goals(2, 1, 30)
+    pop = Population.seed(
+        pop_size=1,
+        goals=goals,
+        rng=random.Random(0),
+        width=12,
+        height=8,
+        layers=("purpose",),
+        purpose_size=9,
+    )
+
+    genes = [
+        pop.world.get_entity(entity_id).get_component(LensGene)
+        for entity_id in pop.vision_ids
+    ]
+    assert len(genes) == 1
+    assert genes[0].modality == "purpose"
+    assert genes[0].crop == 9

@@ -31,6 +31,15 @@ def test_build_features_shapes() -> None:
     text_feats, image_layers = build_features(obs, spec, dim=16)
     assert text_feats.shape == (2, 16)
     assert image_layers["img"].shape == (3, 5, 5)  # transposed to [C, H, W]
+    assert image_layers["img"].dtype.is_floating_point
+
+
+def test_build_features_casts_integer_image_layers_to_float() -> None:
+    spec = StackSpec(text_names=[], image_specs={"idx": 1})
+    obs = Observation(images={"idx": np.zeros((5, 5, 1), dtype=np.int64)})
+    _, image_layers = build_features(obs, spec, dim=16)
+    assert image_layers["idx"].shape == (1, 5, 5)
+    assert image_layers["idx"].dtype.is_floating_point
 
 
 def test_ablation_toggling_changes_channel_count() -> None:

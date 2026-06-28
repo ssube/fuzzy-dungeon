@@ -41,8 +41,10 @@ def cross_goal_transfer(
     episodes: int = 8,
     survivor_flee_reward: float = 0.1,
     survivor_terminal_health_reward: float = 2.0,
-    survivor_parking_penalty: float = 0.0,
-    survivor_parking_turns: int = 3,
+    parking_penalty: float = 0.0,
+    parking_turns: int = 3,
+    n_rl_heroes: int = 1,
+    n_scripted_heroes: int | None = 0,
 ) -> float:
     """Evaluate a policy trained for one goal under ``eval_goal``, on the frozen lens stack."""
     arena = TrustArena(
@@ -52,8 +54,10 @@ def cross_goal_transfer(
         max_steps=max_steps,
         survivor_flee_reward=survivor_flee_reward,
         survivor_terminal_health_reward=survivor_terminal_health_reward,
-        survivor_parking_penalty=survivor_parking_penalty,
-        survivor_parking_turns=survivor_parking_turns,
+        parking_penalty=parking_penalty,
+        parking_turns=parking_turns,
+        n_rl_heroes=n_rl_heroes,
+        n_scripted_heroes=n_scripted_heroes,
     )
     return evaluate_policy(arena, policy, dim, episodes=episodes)
 
@@ -71,8 +75,10 @@ def ablation_sweep(
     policy_net: str = "mlp",
     survivor_flee_reward: float = 0.1,
     survivor_terminal_health_reward: float = 2.0,
-    survivor_parking_penalty: float = 0.0,
-    survivor_parking_turns: int = 3,
+    parking_penalty: float = 0.0,
+    parking_turns: int = 3,
+    n_rl_heroes: int = 1,
+    n_scripted_heroes: int | None = 0,
     seed: int = 0,
 ) -> dict[str, float]:
     """Train a fresh cohort under each ``(label, active-modalities)`` subset; return R per stack."""
@@ -88,8 +94,10 @@ def ablation_sweep(
             max_steps=max_steps,
             survivor_flee_reward=survivor_flee_reward,
             survivor_terminal_health_reward=survivor_terminal_health_reward,
-            survivor_parking_penalty=survivor_parking_penalty,
-            survivor_parking_turns=survivor_parking_turns,
+            parking_penalty=parking_penalty,
+            parking_turns=parking_turns,
+            n_rl_heroes=n_rl_heroes,
+            n_scripted_heroes=n_scripted_heroes,
         )
         cohort = train_cohort(
             arena,

@@ -1,9 +1,10 @@
 """CV heads: an image channel -> the same ``[dim]`` feature vector the text head produces.
 
 Per spec Component #2 the observation head must match the channel's modality. Image channels
-(``colormap``/``depth``/``heatmap``) feed this small trainable CNN — one head per modality — whose
-output is L2-normalized to the same scale as :func:`~dungeon.rl.encode.encode_prose`, so text and
-image features stack into one ``[n_channels, dim]`` matrix the trust softmax weights uniformly.
+(``colormap``/``indexed``/``purpose``/``depth``/``heatmap``) feed this small trainable CNN — one
+head per modality — whose output is L2-normalized to the same scale as
+:func:`~dungeon.rl.encode.encode_prose`, so text and image features stack into one
+``[n_channels, dim]`` matrix the trust softmax weights uniformly.
 """
 
 import torch

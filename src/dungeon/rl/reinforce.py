@@ -42,18 +42,27 @@ def _rewards_to_go(rewards: list[float], gamma: float) -> list[float]:
 def _run_episode(
     env: DungeonEnv, policy: nn.Module, dim: int
 ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[float]]:
-    obs = env.reset()
+    obs = env.reset_all()
     logps: list[torch.Tensor] = []
     entropies: list[torch.Tensor] = []
     rewards: list[float] = []
     done = False
     while not done:
-        features = torch.from_numpy(encode_prose(obs, dim))
-        dist = Categorical(logits=policy(features))
-        action = dist.sample()
-        logps.append(dist.log_prob(action))
-        entropies.append(dist.entropy())
-        obs, reward, done, _ = env.step(int(action.item()))
+        step_logps: list[torch.Tensor] = []
+        step_entropies: list[torch.Tensor] = []
+        actions: dict = {}
+        for hero_id, hero_obs in obs.items():
+            features = torch.from_numpy(encode_prose(hero_obs, dim))
+            dist = Categorical(logits=policy(features))
+            action = dist.sample()
+            actions[hero_id] = int(action.item())
+            step_logps.append(dist.log_prob(action))
+            step_entropies.append(dist.entropy())
+        if not actions:
+            break
+        logps.append(torch.stack(step_logps).sum())
+        entropies.append(torch.stack(step_entropies).mean())
+        obs, reward, done, _ = env.step_many(actions)
         rewards.append(reward)
     return logps, entropies, rewards
 

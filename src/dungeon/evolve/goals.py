@@ -13,20 +13,43 @@ alive-check). Heterogeneity comes from the different conditions: a slayer seeks 
 survivor avoids it — pressure the shared conveyor pool has to serve at once.
 """
 
+from collections.abc import Mapping
+
 from dungeon.components import Goal
 
 KILL = "kill"
 LOOT = "loot"
 SURVIVE = "survive"
 
+DEFAULT_GOAL_COUNTS: dict[str, int] = {KILL: 1, LOOT: 1, SURVIVE: 1}
+GOAL_BASE_NAMES: dict[str, str] = {KILL: "slayer", LOOT: "looter", SURVIVE: "survivor"}
 
-def default_goals(n_monsters: int, n_treasure: int, horizon: int) -> list[Goal]:
+
+def _goal_names(kind: str, count: int) -> list[str]:
+    base = GOAL_BASE_NAMES[kind]
+    if count <= 0:
+        return []
+    if count == 1:
+        return [base]
+    return [f"{base}-{i + 1}" for i in range(count)]
+
+
+def default_goals(
+    n_monsters: int,
+    n_treasure: int,
+    horizon: int,
+    counts: Mapping[str, int] | None = None,
+) -> list[Goal]:
     """The Phase-2 goal set, sized to a given arena so every target is reachable."""
-    return [
-        Goal(name="slayer", kind=KILL, target=max(1, n_monsters)),
-        Goal(name="looter", kind=LOOT, target=max(1, n_treasure)),
-        Goal(name="survivor", kind=SURVIVE, target=horizon),
-    ]
+    goal_counts = {**DEFAULT_GOAL_COUNTS, **(counts or {})}
+    goals: list[Goal] = []
+    for name in _goal_names(KILL, goal_counts[KILL]):
+        goals.append(Goal(name=name, kind=KILL, target=max(1, n_monsters)))
+    for name in _goal_names(LOOT, goal_counts[LOOT]):
+        goals.append(Goal(name=name, kind=LOOT, target=max(1, n_treasure)))
+    for name in _goal_names(SURVIVE, goal_counts[SURVIVE]):
+        goals.append(Goal(name=name, kind=SURVIVE, target=horizon))
+    return goals
 
 
 def progress(goal: Goal, *, kills: int, collected: int, steps: int, alive: bool) -> int:

@@ -4,7 +4,7 @@ Everything *wanted* or *trusted* is a real entity here, and there is **one class
 each is a fallible lens carrying its bandwidth/fidelity gene.
 
 - **text conveyors** carry a :class:`ConveyorGene` (its ``modality`` = ``text``/``json``/``prose``);
-- **vision conveyors** carry a :class:`LensGene` (``colormap``/``depth`` + shader fidelity);
+- **vision conveyors** carry a :class:`LensGene` (``colormap``/``indexed``/``purpose``/``depth``);
 - the **memory conveyor** carries a :class:`MemoryGene` *and* the shared :class:`TraversalMap`;
 - **goal** entities carry a :class:`Goal` condition;
 - **delegate** entities hold each cohort's learned graph: a :class:`Wants` edge to its goal, one
@@ -52,7 +52,7 @@ GOAL_PREFAB = "goal"
 DELEGATE_PREFAB = "delegate"
 
 TEXT_MODALITIES = ("text", "json", "prose")
-VISION_MODALITIES = ("colormap", "depth")
+VISION_MODALITIES = ("colormap", "indexed", "purpose", "depth")
 MEMORY_CHANNEL = "heatmap"
 DEFAULT_LAYERS: tuple[str, ...] = ("text",)
 
@@ -81,6 +81,14 @@ def load_generation(name: str, relics_dir: str) -> World:
 _PLACEHOLDER_GENE = ConveyorGene(emphasis=(1.0, 1.0, 1.0), radius=8, max_entities=6)
 _PLACEHOLDER_LENS = LensGene(modality="colormap", blur=0.0, mask=0.0, bit_depth=256, crop=7)
 _PLACEHOLDER_MEMORY = MemoryGene(decay=0.1, blur=0.0, noise=0.0, crop=7)
+
+
+def _vision_crop(modality: str, *, indexed_size: int, purpose_size: int) -> int | None:
+    if modality == "indexed":
+        return indexed_size
+    if modality == "purpose":
+        return purpose_size
+    return None
 
 
 def _register_prefabs(world: World) -> None:
@@ -137,6 +145,8 @@ class Population:
         height: int,
         layers: tuple[str, ...] = DEFAULT_LAYERS,
         n_vision_per_modality: int = 1,
+        indexed_size: int = 7,
+        purpose_size: int = 7,
         max_tokens: int = 48,
         model: str = "",
     ) -> Population:
@@ -153,7 +163,18 @@ class Population:
         ]
 
         vision_ids = [
-            world.spawn(VISION_PREFAB, {LensGene: random_lens_gene(rng, modality=mod)}).id
+            world.spawn(
+                VISION_PREFAB,
+                {
+                    LensGene: random_lens_gene(
+                        rng,
+                        modality=mod,
+                        crop=_vision_crop(
+                            mod, indexed_size=indexed_size, purpose_size=purpose_size
+                        ),
+                    )
+                },
+            ).id
             for mod in layers
             if mod in VISION_MODALITIES
             for _ in range(n_vision_per_modality)

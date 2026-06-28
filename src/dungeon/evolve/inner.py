@@ -41,22 +41,32 @@ def _rewards_to_go(rewards: list[float], gamma: float) -> list[float]:
 async def _run_episode(
     arena: TrustArena, policy: MultiModalTrustPolicy, dim: int, *, grad: bool
 ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[float]]:
-    obs = await arena.reset()
+    obs = await arena.reset_all()
     logps: list[torch.Tensor] = []
     entropies: list[torch.Tensor] = []
     rewards: list[float] = []
     done = False
     while not done:
-        text_feats, image_layers = build_features(obs, arena.spec, dim)
-        logits = policy(text_feats, image_layers)
-        if not grad:
-            logits = logits.detach()
-        dist = Categorical(logits=logits)
-        action = dist.sample()
+        step_logps: list[torch.Tensor] = []
+        step_entropies: list[torch.Tensor] = []
+        actions: dict = {}
+        for hero_id, hero_obs in obs.items():
+            text_feats, image_layers = build_features(hero_obs, arena.spec, dim)
+            logits = policy(text_feats, image_layers)
+            if not grad:
+                logits = logits.detach()
+            dist = Categorical(logits=logits)
+            action = dist.sample()
+            actions[hero_id] = int(action.item())
+            if grad:
+                step_logps.append(dist.log_prob(action))
+                step_entropies.append(dist.entropy())
+        if not actions:
+            break
         if grad:
-            logps.append(dist.log_prob(action))
-            entropies.append(dist.entropy())
-        obs, reward, done, _ = await arena.step(int(action.item()))
+            logps.append(torch.stack(step_logps).sum())
+            entropies.append(torch.stack(step_entropies).mean())
+        obs, reward, done, _ = await arena.step_many(actions)
         rewards.append(reward)
     return logps, entropies, rewards
 

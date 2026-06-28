@@ -32,15 +32,18 @@ class TrustDriver:
         self.outcome: OutcomeLog
 
     async def begin_episode(self) -> None:
-        self._obs = await self.arena.reset()
+        self._obs = await self.arena.reset_all()
         self.world = self.arena.world
         self.outcome = self.arena.outcome
 
     async def step(self) -> bool:
-        text_feats, image_layers = build_features(self._obs, self.arena.spec, self.dim)
+        actions = {}
         with torch.no_grad():
-            logits = self.policy(text_feats, image_layers)
-        self._obs, _, done, _ = await self.arena.step(int(torch.argmax(logits).item()))
+            for hero_id, obs in self._obs.items():
+                text_feats, image_layers = build_features(obs, self.arena.spec, self.dim)
+                logits = self.policy(text_feats, image_layers)
+                actions[hero_id] = int(torch.argmax(logits).item())
+        self._obs, _, done, _ = await self.arena.step_many(actions)
         self.world = self.arena.world
         self.outcome = self.arena.outcome
         return done

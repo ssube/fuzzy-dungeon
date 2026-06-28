@@ -26,13 +26,15 @@ class PolicyDriver:
         self.outcome: OutcomeLog
 
     async def begin_episode(self) -> None:
-        self._obs = self.env.reset()
+        self._obs = self.env.reset_all()
         self.world = self.env.world
         self.outcome = self.env.outcome
 
     async def step(self) -> bool:
-        features = torch.from_numpy(encode_prose(self._obs, self.dim))
+        actions = {}
         with torch.no_grad():
-            action = int(torch.argmax(self.policy(features)).item())
-        self._obs, _, done, _ = self.env.step(action)
+            for hero_id, obs in self._obs.items():
+                features = torch.from_numpy(encode_prose(obs, self.dim))
+                actions[hero_id] = int(torch.argmax(self.policy(features)).item())
+        self._obs, _, done, _ = self.env.step_many(actions)
         return done

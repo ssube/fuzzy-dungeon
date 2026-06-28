@@ -6,12 +6,13 @@ drops detail, a vision shader blurs/masks/quantizes, a memory map decays. Three 
 
 - :class:`TextLens` — a :class:`ConveyorGene` slice rendered to the ``text`` (keyword), ``json``
   (raw), or ``prose`` (LLM natural language) modality. Prose is the one async/LLM path.
-- :class:`VisionLens` — a :class:`LensGene` rendering the ``colormap`` or ``depth`` image, then
-  shaded by the gene's chain (its bandwidth/fidelity).
+- :class:`VisionLens` — a :class:`LensGene` rendering the ``colormap``, ``indexed``, ``purpose``,
+  or ``depth`` image, then shaded by the gene's chain where that is meaningful.
 - :class:`MemoryLens` — a :class:`MemoryGene` reading the shared traversal map, degraded by it.
 
 ``produce`` returns ``str`` for text channels and a channel-last ``[H, W, C]`` array for image
-channels; ``kind`` says which, ``name`` is the channel key (also the trust/feature key).
+channels; ``indexed`` is integer-valued while other image channels are float-valued. ``kind`` says
+which, ``name`` is the channel key (also the trust/feature key).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ from relics import EntityId, World
 class Lens(Protocol):
     name: str
     kind: str  # "text" | "image"
-    modality: str  # text|json|prose|colormap|depth|heatmap
+    modality: str  # text|json|prose|colormap|indexed|purpose|depth|heatmap
     out_channels: int  # image channel count (0 for text lenses)
 
     async def produce(
@@ -84,7 +85,7 @@ class TextLens:
 
 
 class VisionLens:
-    """A rendered image channel (``colormap``/``depth``) shaded by its :class:`LensGene`."""
+    """A rendered image channel (``colormap``/``indexed``/``purpose``/``depth``)."""
 
     kind = "image"
 
@@ -92,12 +93,21 @@ class VisionLens:
         self.name = name
         self.gene = gene
         self.modality = gene.modality
-        self.out_channels = 1 if gene.modality == "depth" else P
+        if gene.modality in {"depth", "indexed"}:
+            self.out_channels = 1
+        elif gene.modality == "purpose":
+            self.out_channels = len(layers.PURPOSE_CHANNELS)
+        else:
+            self.out_channels = P
         self._chain = chain_from_gene(gene)
 
     async def produce(self, world: World, dungeon: DungeonMap, hero_id: EntityId) -> np.ndarray:
         if self.gene.modality == "depth":
             base = depth.depth_crop(world, dungeon, hero_id, self.gene.crop)
+        elif self.gene.modality == "indexed":
+            return layers.indexed_map(world, dungeon, hero_id, self.gene.crop)
+        elif self.gene.modality == "purpose":
+            return layers.purpose_map(world, dungeon, hero_id, self.gene.crop)
         else:
             base = layers.color_index_map(world, dungeon, hero_id, self.gene.crop)
         return self._chain.apply(base)

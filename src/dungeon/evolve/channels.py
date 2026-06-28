@@ -5,7 +5,7 @@ channels first, then image channels**, in lens order — so the trust-logit indi
 ``Trusts`` edges, and the feature rows all line up. :class:`Observation` is the per-tick value of
 that stack; :func:`build_features` encodes it the way the policy consumes it: text via the hashed
 :func:`~dungeon.rl.encode.encode_prose`, images handed raw (as ``[C, H, W]`` tensors) to the
-policy's per-modality CV heads.
+policy's per-modality CV heads. Integer image layers are cast to float for PyTorch convolutions.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def build_features(
     else:
         text_feats = torch.empty(0, dim)
     image_layers = {
-        name: torch.from_numpy(np.ascontiguousarray(obs.images[name].transpose(2, 0, 1)))
+        name: torch.from_numpy(np.ascontiguousarray(obs.images[name].transpose(2, 0, 1))).float()
         for name in spec.image_specs
     }
     return text_feats, image_layers

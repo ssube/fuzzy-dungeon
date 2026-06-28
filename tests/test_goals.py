@@ -14,6 +14,18 @@ def test_default_goals_are_concrete_conditions() -> None:
     assert by_name["survivor"].kind == goal_rules.SURVIVE and by_name["survivor"].target == 60
 
 
+def test_goal_counts_can_disable_or_duplicate_goal_types() -> None:
+    goals = default_goals(
+        n_monsters=2,
+        n_treasure=1,
+        horizon=60,
+        counts={goal_rules.KILL: 2, goal_rules.LOOT: 1, goal_rules.SURVIVE: 0},
+    )
+
+    assert [goal.name for goal in goals] == ["slayer-1", "slayer-2", "looter"]
+    assert [goal.kind for goal in goals] == [goal_rules.KILL, goal_rules.KILL, goal_rules.LOOT]
+
+
 def test_satisfaction_is_evaluated_against_the_ledgers() -> None:
     slayer = Goal(name="slayer", kind=goal_rules.KILL, target=2)
     assert not goal_rules.satisfied(slayer, kills=1, collected=0, steps=5, alive=True)
