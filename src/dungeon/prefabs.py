@@ -10,7 +10,6 @@ from dungeon.components import (
     Door,
     Health,
     Hero,
-    Locked,
     Monster,
     Position,
     Shape,
@@ -65,7 +64,6 @@ def register_prefabs(world: World) -> None:
         {
             Position: Position(0, 0),
             Door: Door(),
-            Locked: Locked(),
             Shape: Shape("cube"),
         },
     )

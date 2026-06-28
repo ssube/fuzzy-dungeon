@@ -1,7 +1,14 @@
-from dungeon.components import Dead, Health, Intent, Locked, Position, Treasure
+from dungeon.components import Dead, Door, Health, Intent, Locked, Position, Treasure
 from dungeon.grid import Grid
 from dungeon.outcomes import OutcomeLog
-from dungeon.systems import CombatSystem, LootSystem, MovementSystem, ScriptedAISystem
+from dungeon.prefabs import DOOR_PREFAB
+from dungeon.systems import (
+    CombatSystem,
+    DoorOpenSystem,
+    LootSystem,
+    MovementSystem,
+    ScriptedAISystem,
+)
 from tests.conftest import make_world, run_system, spawn_agent, spawn_treasure
 
 
@@ -34,6 +41,14 @@ def test_occupied_cell_blocks_move() -> None:
     assert (mover.get_component(Position).x, mover.get_component(Position).y) == (0, 0)
 
 
+def test_closed_door_blocks_move() -> None:
+    world = make_world()
+    hero = spawn_agent(world, "heroes", 0, 0, intent=Intent(dx=1, dy=0))
+    world.spawn(DOOR_PREFAB, {Position: Position(1, 0), Door: Door(open=False)})
+    run_system(MovementSystem(open_grid()), world)
+    assert (hero.get_component(Position).x, hero.get_component(Position).y) == (0, 0)
+
+
 def test_attack_intent_does_not_move() -> None:
     world = make_world()
     hero = spawn_agent(world, "heroes", 0, 0, intent=Intent(attack=True))
@@ -46,6 +61,33 @@ def test_loot_intent_does_not_move() -> None:
     hero = spawn_agent(world, "heroes", 0, 0, intent=Intent(loot=True))
     run_system(MovementSystem(open_grid()), world)
     assert (hero.get_component(Position).x, hero.get_component(Position).y) == (0, 0)
+
+
+def test_open_intent_does_not_move() -> None:
+    world = make_world()
+    hero = spawn_agent(world, "heroes", 0, 0, intent=Intent(open=True))
+    run_system(MovementSystem(open_grid()), world)
+    assert (hero.get_component(Position).x, hero.get_component(Position).y) == (0, 0)
+
+
+# --- doors ------------------------------------------------------------------
+
+
+def test_open_intent_opens_adjacent_closed_door() -> None:
+    world = make_world()
+    spawn_agent(world, "heroes", 0, 0, intent=Intent(open=True))
+    door = world.spawn(DOOR_PREFAB, {Position: Position(1, 0), Door: Door(open=False)})
+    run_system(DoorOpenSystem(), world)
+    assert door.get_component(Door).open
+
+
+def test_open_intent_skips_locked_door() -> None:
+    world = make_world()
+    spawn_agent(world, "heroes", 0, 0, intent=Intent(open=True))
+    door = world.spawn(DOOR_PREFAB, {Position: Position(1, 0), Door: Door(open=False)})
+    door.add_component(Locked())
+    run_system(DoorOpenSystem(), world)
+    assert not door.get_component(Door).open
 
 
 # --- looting ----------------------------------------------------------------
@@ -143,6 +185,16 @@ def test_hero_steps_toward_monster() -> None:
     intent = hero.get_component(Intent)
     assert (intent.dx, intent.dy) == (1, 0)
     assert not intent.attack
+
+
+def test_hero_opens_closed_door_on_path_to_monster() -> None:
+    world = make_world()
+    hero = spawn_agent(world, "heroes", 0, 0)
+    world.spawn(DOOR_PREFAB, {Position: Position(1, 0), Door: Door(open=False)})
+    spawn_agent(world, "monsters", 3, 0)
+    run_system(ScriptedAISystem(open_grid(w=5)), world)
+    intent = hero.get_component(Intent)
+    assert intent.open and (intent.dx, intent.dy) == (0, 0)
 
 
 def test_hero_attacks_adjacent_monster() -> None:

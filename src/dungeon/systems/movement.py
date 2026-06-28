@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from relics.query import QueryBuilder
 
-from dungeon.components import AgentTag, Dead, Intent, Position
+from dungeon.components import AgentTag, Dead, Door, Intent, Position
 from dungeon.grid import Cell, Grid
 from dungeon.systems.ai import ScriptedAISystem
 from dungeon.util import replace_component
@@ -17,9 +17,10 @@ class MovementSystem(System):
         self.grid = grid
 
     def deps(self) -> dict:
+        from dungeon.systems.doors import DoorOpenSystem
         from relics import RunOrder
 
-        return {RunOrder.AFTER: [ScriptedAISystem]}
+        return {RunOrder.AFTER: [DoorOpenSystem, ScriptedAISystem]}
 
     def query(self) -> QueryBuilder:
         return self.q.with_all([AgentTag, Position, Intent]).with_none([Dead])
@@ -29,6 +30,11 @@ class MovementSystem(System):
         occupied: set[Cell] = {
             (e.get_component(Position).x, e.get_component(Position).y) for e in entities
         }
+        occupied.update(
+            (door.get_component(Position).x, door.get_component(Position).y)
+            for door in self.world.query().with_all([Door, Position]).execute_entities()
+            if not door.get_component(Door).open
+        )
 
         # Resolve in a deterministic, cross-process-stable order (positions are unique and
         # map-derived, unlike the set-iteration order of the query result) so that two agents
@@ -40,7 +46,7 @@ class MovementSystem(System):
         for agent in sorted(entities, key=_cell_key):
             intent = agent.get_component(Intent)
             # attack/loot hold position to act on an adjacent target; a zero step is a no-op.
-            if intent.attack or intent.loot or (intent.dx == 0 and intent.dy == 0):
+            if intent.attack or intent.loot or intent.open or (intent.dx == 0 and intent.dy == 0):
                 continue
             pos = agent.get_component(Position)
             here: Cell = (pos.x, pos.y)

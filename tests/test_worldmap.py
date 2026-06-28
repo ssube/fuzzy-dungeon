@@ -41,7 +41,15 @@ def test_generated_heroes_start_in_first_door_room() -> None:
             for cx in range(x, x + w):
                 tiles[cy][cx] = "."
     spawns = _place_spawns(
-        tiles, rooms, set(), random.Random(7), n_heroes=3, n_monsters=2, n_treasure=1
+        tiles,
+        rooms,
+        set(),
+        random.Random(7),
+        n_heroes=3,
+        n_monsters=2,
+        n_treasure=1,
+        n_doors=0,
+        doors_open=True,
     )
     first_door = spawns["doors"][0]
     door_cell = (first_door["x"], first_door["y"])
@@ -69,7 +77,15 @@ def test_generated_doors_are_hallway_cells_not_room_cells() -> None:
         tiles[cy][cx] = "."
 
     spawns = _place_spawns(
-        tiles, rooms, corridor_cells, random.Random(2), n_heroes=3, n_monsters=2, n_treasure=1
+        tiles,
+        rooms,
+        corridor_cells,
+        random.Random(2),
+        n_heroes=3,
+        n_monsters=2,
+        n_treasure=1,
+        n_doors=2,
+        doors_open=True,
     )
     occupied = {
         (item["x"], item["y"])
@@ -81,7 +97,14 @@ def test_generated_doors_are_hallway_cells_not_room_cells() -> None:
         assert tiles[cell[1]][cell[0]] == "."
         assert not _is_room_cell(rooms, cell)
         assert cell not in occupied
-    assert 1 <= len(spawns["doors"]) < len(rooms)
+    assert len(spawns["doors"]) == 3
+
+
+def test_generate_controls_extra_door_count_and_start_state() -> None:
+    dungeon = generate(7, 40, 24, n_doors=2, doors_open=False)
+    doors = dungeon["spawns"]["doors"]
+    assert len(doors) == 3
+    assert all(not door["open"] and not door["locked"] for door in doors)
 
 
 def test_load_dimensions_and_tiles(tmp_path: Path) -> None:

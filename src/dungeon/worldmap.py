@@ -12,8 +12,8 @@ from typing import Any
 
 from dungeon.components import (
     Attack,
+    Door,
     Health,
-    Locked,
     Position,
     Treasure,
 )
@@ -94,9 +94,12 @@ def populate_world(world: World, dungeon: DungeonMap) -> None:
             },
         )
 
-    # Doors are decorative markers in Phase 0 (they do not block movement yet);
-    # the Locked component exists so later phases can gate paths on it.
+    # Doors are unlocked for now; their open flag controls whether movement/pathing blocks them.
     for d in dungeon.spawns.get("doors", []):
-        door = world.spawn(DOOR_PREFAB, {Position: Position(d["x"], d["y"])})
-        if not d.get("locked", False):
-            door.remove_component(Locked)
+        world.spawn(
+            DOOR_PREFAB,
+            {
+                Position: Position(d["x"], d["y"]),
+                Door: Door(open=d.get("open", True)),
+            },
+        )

@@ -4,8 +4,9 @@ from dungeon.bridge.schema import (
     build_init_frame,
     build_state_frame,
 )
-from dungeon.components import Intent, TraversalMap
+from dungeon.components import Door, Intent, Position, TraversalMap
 from dungeon.outcomes import DeathEvent
+from dungeon.prefabs import DOOR_PREFAB
 from dungeon.worldmap import DungeonMap
 from tests.conftest import make_world, spawn_agent, spawn_treasure
 
@@ -38,6 +39,17 @@ def test_state_frame_kinds_and_payload() -> None:
 
     shapes = {e["kind"]: e["shape"] for e in frame["entities"]}
     assert shapes == {"hero": "cube", "monster": "sphere", "treasure": "tube"}
+
+
+def test_state_frame_carries_door_open_state() -> None:
+    world = make_world()
+    door = world.spawn(DOOR_PREFAB, {Position: Position(1, 1), Door: Door(open=False)})
+
+    frame = build_state_frame(world, tick=1, new_deaths=[])
+    door_frame = next(e for e in frame["entities"] if e["id"] == str(door.id))
+
+    assert door_frame["kind"] == "door"
+    assert door_frame["open"] is False
 
 
 def test_evolution_frame_ranks_fitness_and_names_best() -> None:

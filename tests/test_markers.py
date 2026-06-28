@@ -46,9 +46,9 @@ def test_living_monsters_is_index_intersection() -> None:
 def test_door_is_its_own_component_not_locked() -> None:
     world = make_world()
     door = world.spawn(DOOR_PREFAB, {})
-    assert door.has_component(Door) and door.has_component(Locked)
-    door.remove_component(Locked)  # unlocked, but still a door
     assert door.has_component(Door) and not door.has_component(Locked)
+    door.add_component(Locked())  # lock state is still orthogonal to door-ness.
+    assert door.has_component(Door) and door.has_component(Locked)
 
 
 def test_locked_chest_reads_as_treasure_not_door() -> None:

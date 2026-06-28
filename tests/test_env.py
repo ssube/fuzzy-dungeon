@@ -172,4 +172,5 @@ def test_episode_terminates_at_max_steps() -> None:
 
 
 def test_action_space_size() -> None:
-    assert N_ACTIONS == len(ACTION_NAMES) == 7
+    assert N_ACTIONS == len(ACTION_NAMES) == 8
+    assert ACTION_NAMES[-1] == "open"

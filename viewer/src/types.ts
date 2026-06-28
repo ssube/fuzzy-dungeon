@@ -10,6 +10,7 @@ export interface EntityFrame {
   team?: string;
   hp?: number;
   hp_max?: number;
+  open?: boolean;
 }
 
 export interface DeathFrame {

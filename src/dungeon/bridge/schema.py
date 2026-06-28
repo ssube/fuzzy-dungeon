@@ -65,6 +65,8 @@ def _entity_frame(entity: Entity) -> dict[str, Any]:
         health = entity.get_component(Health)
         frame["hp"] = health.current
         frame["hp_max"] = health.maximum
+    if entity.has_component(Door):
+        frame["open"] = entity.get_component(Door).open
     return frame
 
 

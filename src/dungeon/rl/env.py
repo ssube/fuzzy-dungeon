@@ -25,7 +25,13 @@ from dungeon.conveyor.template import TemplateProseConveyor
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
 from dungeon.spatial import attach_position_index
-from dungeon.systems import CombatSystem, LootSystem, MovementSystem, ScriptedAISystem
+from dungeon.systems import (
+    CombatSystem,
+    DoorOpenSystem,
+    LootSystem,
+    MovementSystem,
+    ScriptedAISystem,
+)
 from dungeon.util import replace_component
 from dungeon.worldmap import DungeonMap, build_grid, populate_world
 from relics import Entity, EntityId, RunOrder, System, World
@@ -42,8 +48,9 @@ ACTIONS: tuple[Intent, ...] = (
     Intent(dx=-1),  # west
     Intent(attack=True),  # attack / hold
     Intent(loot=True),  # loot a nearby chest / hold
+    Intent(open=True),  # open a nearby door / hold
 )
-ACTION_NAMES: tuple[str, ...] = ("wait", "north", "south", "east", "west", "attack", "loot")
+ACTION_NAMES: tuple[str, ...] = ("wait", "north", "south", "east", "west", "attack", "loot", "open")
 N_ACTIONS = len(ACTIONS)
 
 
@@ -56,7 +63,7 @@ class RLOverrideSystem(System):
         self.pending_action: int = 0
 
     def deps(self) -> dict:
-        return {RunOrder.AFTER: [ScriptedAISystem], RunOrder.BEFORE: [MovementSystem]}
+        return {RunOrder.AFTER: [ScriptedAISystem], RunOrder.BEFORE: [DoorOpenSystem]}
 
     def query(self) -> QueryBuilder:
         return self.q.with_all([AgentTag, Position, Intent]).with_none([Dead])
@@ -95,6 +102,7 @@ def build_arena(dungeon: DungeonMap) -> ArenaHandle:
     override = RLOverrideSystem()
     world.register_system(ScriptedAISystem(grid))
     world.register_system(override)
+    world.register_system(DoorOpenSystem())
     world.register_system(MovementSystem(grid))
     world.register_system(CombatSystem(outcome))
     world.register_system(LootSystem(outcome))

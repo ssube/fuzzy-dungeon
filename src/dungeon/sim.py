@@ -22,7 +22,13 @@ from dungeon.components import Dead, Health, Hero, Monster, Position, Treasure
 from dungeon.observers import make_death_observer
 from dungeon.outcomes import OutcomeLog
 from dungeon.render import heatmap as hm
-from dungeon.systems import CombatSystem, LootSystem, MovementSystem, ScriptedAISystem
+from dungeon.systems import (
+    CombatSystem,
+    DoorOpenSystem,
+    LootSystem,
+    MovementSystem,
+    ScriptedAISystem,
+)
 from dungeon.worldmap import DungeonMap, build_grid, populate_world
 from relics import World, save_relic
 
@@ -81,6 +87,7 @@ class ScriptedDriver:
         populate_world(world, self.dungeon)
         outcome = OutcomeLog()
         world.register_system(ScriptedAISystem(self.grid))
+        world.register_system(DoorOpenSystem())
         world.register_system(MovementSystem(self.grid))
         world.register_system(CombatSystem(outcome))
         world.register_system(LootSystem(outcome))

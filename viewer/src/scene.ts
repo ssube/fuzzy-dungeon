@@ -25,6 +25,7 @@ const KIND_COLOR: Record<KindName, number> = {
   door: 0x23d6c8,
   other: 0x888888,
 };
+const OPEN_DOOR_COLOR = 0x7ee8df;
 
 export type ViewMode = "2d" | "3d";
 
@@ -353,9 +354,9 @@ export class DungeonScene {
 
   private upsert(entity: EntityFrame): void {
     let item = this.tracked.get(entity.id);
+    const color = this.entityColor(entity);
     if (!item) {
       const shape: ShapeName = entity.shape ?? "cube";
-      const color = KIND_COLOR[entity.kind] ?? KIND_COLOR.other;
       const baseColor = new THREE.Color(color);
       const mesh = new THREE.Mesh(
         this.geometryForShape(shape),
@@ -366,6 +367,7 @@ export class DungeonScene {
       item = { mesh, targetX: entity.x + 0.5, targetZ: entity.y + 0.5, baseColor };
       this.tracked.set(entity.id, item);
     }
+    item.baseColor.set(color);
     item.targetX = entity.x + 0.5;
     item.targetZ = entity.y + 0.5;
 
@@ -388,6 +390,11 @@ export class DungeonScene {
     }
     item.mesh.scale.set(1, 1, 1);
     item.mesh.position.y = ENTITY_CENTER_Y;
+  }
+
+  private entityColor(entity: EntityFrame): number {
+    if (entity.kind === "door" && entity.open) return OPEN_DOOR_COLOR;
+    return KIND_COLOR[entity.kind] ?? KIND_COLOR.other;
   }
 
   private createHealthBar(): HealthBar {

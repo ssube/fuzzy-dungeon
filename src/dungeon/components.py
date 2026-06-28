@@ -79,7 +79,12 @@ class Treasure(Component):
 @dataclass(frozen=True)
 class Door(Component):
     """Marker: this entity is a door. Orthogonal to :class:`Locked` — a door can be
-    unlocked and a chest can be locked — so door-ness is its own component."""
+    unlocked and a chest can be locked — so door-ness is its own component.
+
+    Closed doors block their tile until some later system opens them.
+    """
+
+    open: bool = True
 
 
 @dataclass(frozen=True)
@@ -192,11 +197,13 @@ class Intent(Component):
 
     Written by a controller (scripted AI or RL policy), consumed by the gameplay systems.
     ``dx``/``dy`` is the desired step (one of -1/0/1 each); ``attack`` requests a melee strike;
-    ``loot`` requests collecting a chest. The agent decides — looting only happens when the agent
-    chooses ``loot``, never on its behalf.
+    ``loot`` requests collecting a chest; ``open`` requests opening an adjacent unlocked door.
+    The agent decides — looting/opening only happens when the agent chooses that action, never on
+    its behalf.
     """
 
     dx: int = 0
     dy: int = 0
     attack: bool = False
     loot: bool = False
+    open: bool = False

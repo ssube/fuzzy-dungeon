@@ -8,7 +8,17 @@ mirrors the planning/action separation in the spec: this system *plans* (writes 
 
 from relics.query import QueryBuilder
 
-from dungeon.components import AgentTag, Dead, Health, Hero, Intent, Monster, Position, Treasure
+from dungeon.components import (
+    AgentTag,
+    Dead,
+    Door,
+    Health,
+    Hero,
+    Intent,
+    Monster,
+    Position,
+    Treasure,
+)
 from dungeon.grid import Cell, Grid
 from dungeon.util import replace_component
 from relics import Entity, System
@@ -43,6 +53,11 @@ class ScriptedAISystem(System):
     def process(self, entities: list[Entity], components: list, delta: float) -> None:
         living = entities
         occupied = {_cell(e) for e in living}
+        closed_doors = {
+            _cell(e)
+            for e in self.world.query().with_all([Door, Position]).execute_entities()
+            if not e.get_component(Door).open
+        }
         heroes = [e for e in living if e.has_component(Hero)]
         monsters = [e for e in living if e.has_component(Monster)]
         treasure = list(self.world.query().with_all([Treasure, Position]).execute_entities())
@@ -52,7 +67,7 @@ class ScriptedAISystem(System):
                 goal = self._hero_goal(agent, monsters, treasure)
             else:
                 goal = self._monster_goal(agent, heroes)
-            self._set_intent(agent, goal, occupied)
+            self._set_intent(agent, goal, occupied, closed_doors)
 
     def _hero_goal(
         self, hero: Entity, monsters: list[Entity], treasure: list[Entity]
@@ -76,7 +91,11 @@ class ScriptedAISystem(System):
         return _cell(target), True
 
     def _set_intent(
-        self, agent: Entity, goal: tuple[Cell, bool] | None, occupied: set[Cell]
+        self,
+        agent: Entity,
+        goal: tuple[Cell, bool] | None,
+        occupied: set[Cell],
+        closed_doors: set[Cell],
     ) -> None:
         origin = _cell(agent)
         if goal is None:
@@ -92,6 +111,8 @@ class ScriptedAISystem(System):
                 step = self.grid.next_step(origin, cell, blocked)
                 if step is None:
                     intent = Intent()
+                elif step in closed_doors:
+                    intent = Intent(open=True)
                 else:
                     intent = Intent(dx=step[0] - origin[0], dy=step[1] - origin[1])
 

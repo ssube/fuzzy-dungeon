@@ -18,6 +18,8 @@ import json
 from pathlib import Path
 
 from dungeon.generate_map import (
+    DEFAULT_DOORS,
+    DEFAULT_DOORS_OPEN,
     DEFAULT_HEIGHT,
     DEFAULT_HEROES,
     DEFAULT_MONSTERS,
@@ -92,6 +94,8 @@ def _generated_default_dungeon(seed: int = DEFAULT_SEED) -> DungeonMap:
         n_heroes=DEFAULT_HEROES,
         n_monsters=DEFAULT_MONSTERS,
         n_treasure=DEFAULT_TREASURE,
+        n_doors=DEFAULT_DOORS,
+        doors_open=DEFAULT_DOORS_OPEN,
     )
     return DungeonMap(
         width=spec["width"],
@@ -127,6 +131,8 @@ def _generate(args: argparse.Namespace) -> None:
         n_heroes=args.heroes,
         n_monsters=args.monsters,
         n_treasure=args.treasure,
+        n_doors=args.doors,
+        doors_open=args.doors_open,
     )
     out = Path(args.map)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -134,7 +140,8 @@ def _generate(args: argparse.Namespace) -> None:
     n = spec["spawns"]
     print(
         f"Wrote {out} ({args.width}x{args.height}, seed {args.seed}): "
-        f"{len(n['heroes'])} heroes, {len(n['monsters'])} monsters, {len(n['treasure'])} treasure"
+        f"{len(n['heroes'])} heroes, {len(n['monsters'])} monsters, "
+        f"{len(n['treasure'])} treasure, {len(n['doors'])} doors"
     )
 
     dungeon = load_map_file(out)
@@ -385,6 +392,18 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     gen.add_argument("--heroes", type=int, default=DEFAULT_HEROES)
     gen.add_argument("--monsters", type=int, default=DEFAULT_MONSTERS)
     gen.add_argument("--treasure", type=int, default=DEFAULT_TREASURE)
+    gen.add_argument(
+        "--doors",
+        type=int,
+        default=DEFAULT_DOORS,
+        help="Extra doors to place beyond the guaranteed entrance door.",
+    )
+    gen.add_argument(
+        "--doors-open",
+        action=argparse.BooleanOptionalAction,
+        default=DEFAULT_DOORS_OPEN,
+        help="Whether generated doors start open; use --no-doors-open for blockers.",
+    )
     gen.add_argument("--ticks", type=int, default=500, help="Maximum ticks before the run ends.")
     _add_demo_args(gen)
     gen.set_defaults(func=_generate)
